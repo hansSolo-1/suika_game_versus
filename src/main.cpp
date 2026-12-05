@@ -4,19 +4,23 @@
 #include <optional>
 #include <string>
 
-int main() {
+using namespace std;
+
+int main()
+{
     // --- Step 0.6: window ---
     sf::RenderWindow window(sf::VideoMode({1280u, 720u}), "Suika Versus");
     window.setFramerateLimit(60);
 
     // --- Step 0.7: font with fallback ---
-    const std::array<std::string, 2> fontPaths = {
+    const array<string, 2> fontPaths = 
+    {
         "assets/fonts/font.ttf",
         "C:/Windows/Fonts/arial.ttf"
     };
 
     sf::Font font;
-    std::string loadedPath;
+    string loadedPath;
     for (const auto& path : fontPaths) {
         if (font.openFromFile(path)) {
             loadedPath = path;
@@ -24,7 +28,7 @@ int main() {
         }
     }
     if (loadedPath.empty()) {
-        std::cerr << "No font found\n";
+        cerr << "No font found\n";
         return 1;
     }
 
@@ -38,10 +42,13 @@ int main() {
     circle.setPosition({640.f, 360.f});
     circle.setFillColor(sf::Color(230, 60, 60));
 
-    while (window.isOpen()) {
+    while (window.isOpen())
+    {
         // SFML 3: events are std::optional<sf::Event>, queried by type
-        while (const std::optional event = window.pollEvent()) {
-            if (event->is<sf::Event::Closed>()) {
+        while (const optional event = window.pollEvent())
+        {
+            if (event->is<sf::Event::Closed>())
+            {
                 window.close();
             }
         }
