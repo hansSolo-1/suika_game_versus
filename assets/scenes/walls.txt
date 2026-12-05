@@ -1,0 +1,10 @@
+# walls: step 2 scene for the window (physics_sandbox --scene walls). The automatic version is --check step2.
+# Fruits do not collide yet in step 2, so they are spread out.
+# Persimmon placed overlapping the left wall at the cursor limit (x = 26.9 < r = 39.1):
+#   must end inside (x = 39.1 with an instant push, about 64 in the original) and never fly across the box.
+0, place, 4, 26.9, 520.9
+# Grape dropped touching the right wall: falls straight down, lands at y = 531.9, no bounce.
+0, drop, 2, 371.9
+# Cherry dropped in the middle: lands at y = 546.3, no bounce.
+30, drop, 0, 200.0
+end, 300

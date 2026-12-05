@@ -1,0 +1,38 @@
+# test3: 20 fruits, every kind of contact (merges are not implemented yet, so equal tiers just stack)
+# tick,drop,tier,x   -> drop from y = 41 (cfg::dropY), cursor range 26.9 to 359.4
+# tick,place,tier,x,y -> fruit at (x, y) with zero velocity
+# Drops are at least 15 ticks apart; after tick 200 they follow the real 42-tick cooldown.
+
+# --- your opening ---
+0, drop, 0, 40.0
+45, drop, 3, 120.0
+60, drop, 2, 200.0
+100, drop, 3, 120.0
+200, drop, 4, 121.0
+
+# --- right side: a resting base, then off-center hits so fruits roll off it ---
+250, place, 4, 300.0, 520.9
+300, drop, 1, 310.0
+345, drop, 0, 285.0
+390, drop, 2, 330.0
+
+# --- walls: fruits at the cursor limits slide down the walls and squeeze in ---
+435, drop, 3, 26.9
+480, drop, 2, 359.4
+525, drop, 1, 26.9
+
+# --- centre: land on top of the pile, between fruits ---
+570, drop, 4, 200.0
+615, drop, 0, 160.0
+660, drop, 1, 240.0
+
+# --- same x three times: vertical column that must lean and settle ---
+705, drop, 2, 280.0
+750, drop, 2, 280.0
+795, drop, 3, 280.0
+
+# --- last: small fruits into the gaps, then a long settle ---
+840, drop, 0, 100.0
+885, drop, 1, 330.0
+
+end, 25000

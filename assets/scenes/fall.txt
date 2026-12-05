@@ -1,0 +1,13 @@
+# fall: step 1 test (free fall). Five fruits, tiers 0-4, placed at the drop height y = 41
+# with zero velocity, far enough apart that they never touch.
+# Expected (g = 1279, damping 1.0, 8 substeps):
+#   tick 30: every fruit at y = 201.558, speed 639.67 units/s (32-bit float result;
+#            exact maths gives 201.541 and 639.5, the 0.017 gap is float rounding)
+#   floor contact during tick: tier 0 -> 54, 1 -> 54, 2 -> 53, 3 -> 53, 4 -> 52
+#   then each rests at y = 560 - r
+0, place, 0, 40.0, 41.0
+0, place, 1, 120.0, 41.0
+0, place, 2, 200.0, 41.0
+0, place, 3, 280.0, 41.0
+0, place, 4, 360.0, 41.0
+end, 70

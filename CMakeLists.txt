@@ -63,7 +63,14 @@ function(common_setup target)
 endfunction()
 
 # ---- 1. the game ----  (FIX 2: name)
-add_executable(suika src/main.cpp ${GAME_SRC})
+# Debug tools (scene loader, determinism hash, debug drawing). Scene + hash have no SFML.
+set(DEBUG_SRC
+    src/debug/Scene.cpp
+    src/debug/StateHash.cpp
+    src/debug/DebugDraw.cpp
+)
+
+add_executable(suika src/main.cpp ${DEBUG_SRC} ${GAME_SRC})
 if(USE_FAKE_PHYSICS)
     target_sources(suika PRIVATE ${PHYSICS_FAKE})
     message(STATUS "Physics: FAKE")
@@ -75,7 +82,7 @@ common_setup(suika)
 target_link_libraries(suika PRIVATE SFML::Graphics)
 
 # ---- 2. physics sandbox: always real physics ----
-add_executable(physics_sandbox tests/physics_sandbox.cpp ${PHYSICS_REAL})
+add_executable(physics_sandbox tests/physics_sandbox.cpp tests/PhysicsChecks.cpp ${PHYSICS_REAL} ${DEBUG_SRC})
 common_setup(physics_sandbox)
 target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
@@ -91,8 +98,18 @@ add_custom_target(copy_assets
     COMMENT "Copying assets"
 )
 add_dependencies(suika copy_assets)   # FIX 4: runs even when CLion builds only suika
+add_dependencies(physics_sandbox copy_assets)   # sandbox runs from the same folder and reads assets/scenes
 
 # ---- ctest ----
 enable_testing()
-add_test(NAME physics_determinism COMMAND physics_sandbox --headless)
+# Runs from the exe folder so assets/scenes/ is found. Add --expect <hash> once you have a baseline.
+add_test(NAME physics_determinism COMMAND physics_sandbox --headless
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+# One test per physics build step (tests/PhysicsChecks.cpp). Add a line when a step gets checks.
+add_test(NAME physics_step1 COMMAND physics_sandbox --check step1
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_step2 COMMAND physics_sandbox --check step2
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_step4 COMMAND physics_sandbox --check step4
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 add_test(NAME evaluator           COMMAND evaluator_tests)
