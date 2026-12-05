@@ -18,25 +18,33 @@ namespace cfg
     inline constexpr float leftWall = 0.f;                       // unidades (x); borde interior de la pared izquierda
     inline constexpr float rightWall = leftWall + boxWidth;      // unidades (x); derivada para que no quede desalineada si cambia el ancho
     inline constexpr float floorY = boxHeight;                   // unidades (y); el suelo es el borde inferior de la caja
-    inline constexpr float dangerLineY = 80.f;                 // unidades (y); si una fruta la supera durante gameOverDelay, se pierde
-    inline constexpr float dropY = 30.f;                         // unidades (y); altura donde aparece la fruta soltada, por encima de la línea de peligro
+    inline constexpr float dangerLineY = 46.f;                 // unidades (y); si una fruta la supera durante gameOverDelay, se pierde
+    inline constexpr float dropY = 41.f;                         // (modificar)unidades (y); altura donde aparece la fruta soltada, por encima de la línea de peligro
 
     // ---------------- Física ----------------
-    inline constexpr float gravity = 1500.f;                    // unidades/s²; positiva porque y crece hacia abajo; ajustar a ojo
-    inline constexpr float dampingPerSubStep = 0.995f;             // factor/subpaso; quita energía para que las frutas se detengan; muy bajo parece miel
+    inline constexpr float gravity = 1279.f;                    // unidades/s²; positiva porque y crece hacia abajo; ajustar a ojo
+    inline constexpr float linearDampingPerSubStep = 1.0f;             // factor/subpaso; quita energía para que las frutas se detengan; muy bajo parece miel
+    inline constexpr float angularDampingPerSubStep = 1.0f;
     inline constexpr float maxDisplacementPerSubStep = 6.f;      // unidades/subpaso; la mitad del radio más pequeño (13), evita que atraviesen otras frutas
     inline constexpr float collisionCorrection = 0.6f;             // factor (0.5-0.8); corrige solo parte del solapamiento por subpaso para evitar temblores
-    inline constexpr float floorFriction = 0.9f;                 // factor; desplazamiento horizontal conservado al tocar el suelo, evita que resbalen para siempre
-    inline constexpr int mergeGrowTicks = 6;                       // ticks; la fruta nueva crece hasta su radio en este tiempo, evita explosiones al fusionar
+    inline constexpr float floorFriction = 0.1f;                 // factor; desplazamiento horizontal conservado al tocar el suelo, evita que resbalen para siempre
+    inline constexpr float wallFriction = 0.6f;                 //μ (Coulomb), 0 to ~1
+    inline constexpr float fruitFruitFriction = 0.6f;               //μ (Coulomb), 0 to ~1
+    inline constexpr int mergeGrowTicks = 4;                       // ticks; la fruta nueva crece hasta su radio en este tiempo, evita explosiones al fusionar
+    inline constexpr float mergeGrowStartRadius = 0.5f;
+    inline constexpr float firstCollisionCorrection = 2.0f;
 
     // ---------------- Reglas ----------------
     inline constexpr float cursorSpeed = 400.0f/tickRate;    // unidades/tick (6.67 = 400 unidades/s); la IA no puede superar esta velocidad
-    inline constexpr int dropCooldown = tickRate/2;              // ticks (30 = 0.5 s); tiempo mínimo entre dos caídas
-    inline constexpr int minFruitAgeForGameOver = 1 * tickRate; // ticks (60 = 1 s); edad mínima para contar en el fin de partida, da margen a la fruta recién soltada
-    inline constexpr int gameOverDelay = 2*tickRate;            // ticks (120 = 2 s); tiempo seguido sobre la línea de peligro para perder
+    inline constexpr int dropCooldown = tickRate * 0.7;              // ticks (30 = 0.5 s); tiempo mínimo entre dos caídas
+    //inline constexpr int minFruitAgeForGameOver = 1 * tickRate; //(modificar) ticks (60 = 1 s); edad mínima para contar en el fin de partida, da margen a la fruta recién soltada
+    inline constexpr int gameOverDelay = 0;            // ticks (120 = 2 s); tiempo seguido sobre la línea de peligro para perder
+    inline constexpr int gameOverScreenDelay = tickRate * 1.5;
     inline constexpr int spawnableTiers = 5;                     // tiers; solo aparecen los tiers 0-4 (cereza a naranja)
     inline constexpr float settleEpsilon = 0.05f;                // unidades/tick; desplazamiento máximo para considerar el tablero quieto (isSettled)
-    inline constexpr int settleTicks = 5;                        // ticks; ticks seguidos bajo settleEpsilon para que isSettled devuelva true
+    inline constexpr int settleTicks = tickRate * 15;                        // ticks; ticks seguidos bajo settleEpsilon para que isSettled devuelva true
+    inline constexpr float minCursor = 26.9f;
+    inline constexpr float maxCursor = 359.4f;
 
     // ---------------- Ventana y vistas ----------------
     inline constexpr float screenWidth = 1280.f;               // px; ancho de la ventana, cada jugador usa la mitad (640)

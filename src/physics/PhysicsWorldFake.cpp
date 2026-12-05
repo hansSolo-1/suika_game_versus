@@ -18,7 +18,15 @@ namespace {
 }
 
 int PhysicsWorld::addFruit(int tier, Vec2 pos) {
-    fruits_.push_back({nextId_, pos, pos, {0.0f, 0.0f}, tier, true, 0});
+    // Named fields: Fruit.hpp grew (angle, radius, flags...), positional init no longer matched.
+    Fruit f{};
+    f.id            = nextId_;
+    f.pos           = pos;
+    f.prevPos       = pos;
+    f.tier          = tier;
+    f.alive         = true;
+    f.currentRadius = radiusOf(tier);
+    fruits_.push_back(f);
     return nextId_++;
 }
 
