@@ -5,12 +5,15 @@
 #include <limits>
 #include <cmath>
 #include <iostream>
+#include <algorithm>
 
 const float inf = std::numeric_limits<float>::infinity();
+const float margin = 1.f;
+const float skin = 4.f;
 
-int PhysicsWorld::addFruit(int tier, Vec2 pos, bool fromMerge){
+int PhysicsWorld::addFruit(int tier, Vec2 pos, bool fromMerge, int age){
     float startFactor = fromMerge? cfg::mergeGrowStartRadius : 1.f;
-    fruits_.push_back({nextId_, pos, pos, 0.0f, 0.0f, {0.0f, 0.0f}, tier, true, 0, fruitTypes[tier].radius * startFactor, false, 0});
+    fruits_.push_back({nextId_, pos, pos, 0.0f, 0.0f, {0.0f, 0.0f}, tier, true, age, fruitTypes[tier].radius * startFactor, false, fromMerge? 0 : cfg::mergeGrowTicks, fromMerge});
     return nextId_++;
 }
 
@@ -23,11 +26,31 @@ const std::vector<MergeEvent>& PhysicsWorld::mergeEvents() const {
 }
 
 void PhysicsWorld::step(){
+    int size = fruits_.size();
+    grow_();
+#ifndef PHYSICS_BRUTE_FORCE
+    sweepList_.clear();
+    for(int i = 0; i < size; i++){
+        sweepList_.push_back(i);
+    }
+    insertion_sort_sweep(sweepList_);
+#endif
     for(int i = 0; i < cfg::subSteps; i++){
+        size = fruits_.size();
+        for(int j = 0; j < size; j++){
+            fruits_[j].consumedSubStep = false;
+        }
         integrate_(cfg::gravity, cfg::maxDisplacementPerSubStep, cfg::subStepDT);
+#ifndef PHYSICS_BRUTE_FORCE   // brute force (physics_bench_brute) skips the broad phase
+        if(fruits_.size() != fruitsAtBuild_ || merge_ || skinMove_()) buidCandidates_();
+#endif
         fruitFruit_();
         floorWalls_();
+        applyMerge_();
     }
+    auto newEnd = std::remove_if(fruits_.begin(), fruits_.end(), [](Fruit& f){return !f.alive;});
+    merge_ = merge_ || (newEnd != fruits_.end());
+    fruits_.erase(newEnd, fruits_.end());
 }
 
 void PhysicsWorld::integrate_(float g, float clamp, float dt){
@@ -44,45 +67,98 @@ void PhysicsWorld::integrate_(float g, float clamp, float dt){
     }
 }
 
+void PhysicsWorld::buidCandidates_(){
+    int size = fruits_.size();
+    int swSize = sweepList_.size();
+    for(int i = swSize; i < size; i++){
+        sweepList_.push_back(i);
+    }
+    swSize = sweepList_.size();
+    fruitsAtBuild_ = fruits_.size();
+    insertion_sort_sweep(sweepList_);
+    candidates_.clear();
+    for(int j = 0; j < swSize; j++){
+        if(!fruits_[sweepList_[j]].alive) continue;
+        float right = fruits_[sweepList_[j]].pos.x + fruits_[sweepList_[j]].currentRadius + skin;
+        float top = fruits_[sweepList_[j]].pos.y - fruits_[sweepList_[j]].currentRadius - skin;
+        float buttom = fruits_[sweepList_[j]].pos.y + fruits_[sweepList_[j]].currentRadius + skin;
+        for(int k = j + 1; k < swSize; k++){
+            if(fruits_[sweepList_[k]].pos.x - fruits_[sweepList_[k]].currentRadius - skin > right) break;
+            if(!fruits_[sweepList_[k]].alive) continue;
+            if(fruits_[sweepList_[k]].pos.y + fruits_[sweepList_[k]].currentRadius + skin < top) continue;
+            if(fruits_[sweepList_[k]].pos.y - fruits_[sweepList_[k]].currentRadius - skin > buttom) continue;
+
+            if(sweepList_[k] < sweepList_[j]){
+                candidates_.push_back({sweepList_[k], sweepList_[j]});
+            }else{
+                candidates_.push_back({sweepList_[j], sweepList_[k]});
+            }
+        }
+    }
+    std::sort(candidates_.begin(), candidates_.end());
+    positionsAtBuild_.clear();
+    for(int i = 0; i < size; i++){
+        positionsAtBuild_.push_back(fruits_[i].pos); 
+    }
+    merge_ = false;
+}
+
 void PhysicsWorld::fruitFruit_(){
     float corr = cfg::collisionCorrection;
     float dt = cfg::subStepDT;
-    int size = fruits_.size();
-    for(int i = 0; i < size; i++){
-        Fruit& a = fruits_[i];
+
+    // One contact between fruits_[ia] and fruits_[ib] (ia < ib). Same code for both pair loops below.
+    auto contact = [&](int ia, int ib){
+        Fruit& a = fruits_[ia];
         float rA = a.currentRadius;
-        if(!a.alive) continue;
-        for(int j = i + 1; j < size; j++){
-            Fruit& b = fruits_[j];
-            if(!b.alive) continue;
-            float rB = b.currentRadius;
-            Vec2 distance = b.pos - a.pos;
-            float sumRad = (rA + rB) * (rA + rB);
-            if(distance.lengthSquared() > sumRad) continue;
-            
-            float overlap = rA + rB - distance.length();
-            
-            float correctionFactor = corr * overlap;
-            float massA = rA * rA, massB = rB * rB;
-            Vec2 normal = normalizeOr(distance, Vec2{1.f, 0.f});
-            a.pos -= normal * (shareMass_(massA, massB) * correctionFactor);
-            b.pos += normal * (shareMass_(massB, massA) * correctionFactor);
-            a.touched = true;
-            b.touched = true;
-            
-            Vec2 cpA = normal * rA;
-            Vec2 cpB = normal * -rB;
-            Vec2 tangent = perp(normal);
-            float normalImpulse = normalImpulse_(rA, rB, correctionFactor);
-            float vt = slip_(a, cpA, cpB, tangent, b);
-            float friction = friction_(vt, rA, rB);
-            if(std::abs(friction) > normalImpulse * cfg::fruitFruitFriction) friction = std::copysign(normalImpulse * cfg::fruitFruitFriction, friction);
-            a.prevPos -= tangent * (friction * dt / massA);
-            b.prevPos += tangent * (friction * dt / massB);
-            a.prevAngle -= (2.f * cross(cpA, tangent * friction) * dt / (massA * massA));
-            b.prevAngle += (2.f * cross(cpB, tangent * friction) * dt / (massB * massB));
+        if(!a.alive) return;
+        Fruit& b = fruits_[ib];
+        if(!b.alive) return;
+        float rB = b.currentRadius;
+        Vec2 distance = b.pos - a.pos;
+        float sumRad = (rA + rB) * (rA + rB);
+        if(distance.lengthSquared() > sumRad) return;
+        
+        if(a.tier == b.tier && !a.consumedSubStep && !b.consumedSubStep){
+            toMerge_.push_back({ia, ib});
+            a.consumedSubStep = true;
+            b.consumedSubStep = true;
+            return;
         }
+
+        float overlap = rA + rB - distance.length();
+            
+        float correctionFactor = corr * overlap;
+        float massA = rA * rA, massB = rB * rB;
+        Vec2 normal = normalizeOr(distance, Vec2{1.f, 0.f});
+        a.pos -= normal * (shareMass_(massA, massB) * correctionFactor);
+        b.pos += normal * (shareMass_(massB, massA) * correctionFactor);
+        a.touched = true;
+        b.touched = true;
+            
+        Vec2 cpA = normal * rA;
+        Vec2 cpB = normal * -rB;
+        Vec2 tangent = perp(normal);
+        float normalImpulse = normalImpulse_(rA, rB, correctionFactor);
+        float vt = slip_(a, cpA, cpB, tangent, b);
+        float friction = friction_(vt, rA, rB);
+        if(std::abs(friction) > normalImpulse * cfg::fruitFruitFriction) friction = std::copysign(normalImpulse * cfg::fruitFruitFriction, friction);
+        a.prevPos -= tangent * (friction * dt / massA);
+        b.prevPos += tangent * (friction * dt / massB);
+        a.prevAngle -= (2.f * cross(cpA, tangent * friction) * dt / (massA * massA));
+        b.prevAngle += (2.f * cross(cpB, tangent * friction) * dt / (massB * massB));
+    };
+
+#ifdef PHYSICS_BRUTE_FORCE
+    // Reference: every pair, in (i, j) order. Used by physics_bench_brute and to re-record the ctest hashes.
+    int n = static_cast<int>(fruits_.size());
+    for(int i = 0; i < n; i++){
+        for(int j = i + 1; j < n; j++) contact(i, j);
     }
+#else
+    // Pairs from the sweep / neighbour list, already sorted by (i, j): same order as brute force.
+    for(const std::pair<int, int>& p : candidates_) contact(p.first, p.second);
+#endif
 }
 
 float PhysicsWorld::shareMass_(float mA, float mB){
@@ -174,3 +250,54 @@ void PhysicsWorld::clear(){
     nextId_ = 0;
 }
 
+bool PhysicsWorld::skinMove_(){
+    int size = fruits_.size();
+    for(int i = 0; i < size; i++){
+        if((fruits_[i].pos - positionsAtBuild_[i]).lengthSquared() > ((skin - margin)/ 2) * ((skin - margin)/ 2)) return true;
+    }
+    return false;
+}
+
+void PhysicsWorld::applyMerge_(){
+    int size = toMerge_.size();
+    for(int i = 0; i < size; i++){
+        Fruit& a = fruits_[toMerge_[i].first];
+        Fruit& b = fruits_[toMerge_[i].second];
+        a.alive = false;
+        b.alive = false;
+        MergeEvent e = {a.tier + 1, (a.pos + b.pos) / 2, a.id, b.id, a.tier == 10};
+        if(!e.watermelonPair) addFruit(e.createdTier, e.pos, true);
+        events_.push_back(e);
+    }
+    toMerge_.clear();
+}
+
+void PhysicsWorld::grow_(){
+    int size = fruits_.size();
+    float startR = cfg::mergeGrowStartRadius;
+    float mergeTicks = cfg::mergeGrowTicks;
+    for(int i = 0; i < size; i++){
+        Fruit& fruit = fruits_[i];
+        fruit.age++;
+        if(fruit.growth >= mergeTicks) continue;
+        float radius = fruitTypes[fruit.tier].radius;
+        fruit.growth++;
+        fruit.currentRadius = radius * (startR + (1.f - startR) * (fruit.growth / mergeTicks));
+        merge_ = true;
+    }
+}
+
+void PhysicsWorld::insertion_sort_sweep(std::vector<int>& v){
+    int size = v.size() - 1;
+    for(int i = 1; i <= size ; i++){
+        float left = fruits_[v[i]].pos.x - fruits_[v[i]].currentRadius - margin;
+        int j = i-1;
+        int index = v[i];
+        while (j >= 0 && left < fruits_[v[j]].pos.x - fruits_[v[j]].currentRadius - margin)
+        {
+            v[j+1] = v[j];
+            j--;
+        }
+        v[j+1] = index;
+    }
+}

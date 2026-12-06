@@ -100,6 +100,18 @@ add_custom_target(copy_assets
 add_dependencies(suika copy_assets)   # FIX 4: runs even when CLion builds only suika
 add_dependencies(physics_sandbox copy_assets)   # sandbox runs from the same folder and reads assets/scenes
 
+# ---- physics bench: brute force vs sweep-and-prune + neighbour list (no SFML) ----
+# Same source twice; the _brute one compiles PhysicsWorld.cpp with PHYSICS_BRUTE_FORCE defined.
+# Run both from build/bin/Release and compare the tables (the final hashes must be identical).
+set(BENCH_SRC tests/physics_bench.cpp ${PHYSICS_REAL} src/debug/Scene.cpp src/debug/StateHash.cpp)
+add_executable(physics_bench ${BENCH_SRC})
+common_setup(physics_bench)
+add_executable(physics_bench_brute ${BENCH_SRC})
+common_setup(physics_bench_brute)
+target_compile_definitions(physics_bench_brute PRIVATE PHYSICS_BRUTE_FORCE)
+add_dependencies(physics_bench copy_assets)
+add_dependencies(physics_bench_brute copy_assets)
+
 # ---- ctest ----
 enable_testing()
 # Runs from the exe folder so assets/scenes/ is found. Add --expect <hash> once you have a baseline.
@@ -111,5 +123,20 @@ add_test(NAME physics_step1 COMMAND physics_sandbox --check step1
 add_test(NAME physics_step2 COMMAND physics_sandbox --check step2
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 add_test(NAME physics_step4 COMMAND physics_sandbox --check step4
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_broadphase COMMAND physics_sandbox --check broadphase
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_merges COMMAND physics_sandbox --check merges
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+# Broad-phase regression: these hashes come from the BRUTE-FORCE contact loop (6 Dec 2026, with merges).
+# Sweep-and-prune + neighbour list must give exactly the same bits. If you change the physics on
+# purpose (collisionCorrection, friction, merges...), re-record them from the brute-force build:
+#   physics_bench_brute determinism bench test3      (Release, from build/bin/Release)
+# and paste the "final hash" column here. Then check that these tests pass again.
+add_test(NAME physics_hash_determinism COMMAND physics_sandbox --headless --scene determinism --expect 0x374a1bc104ef12fc
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_hash_bench COMMAND physics_sandbox --headless --scene bench --expect 0x646e83ff73b67481
+         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_hash_test3 COMMAND physics_sandbox --headless --scene test3 --expect 0x5a4403d291d40a19
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 add_test(NAME evaluator           COMMAND evaluator_tests)
