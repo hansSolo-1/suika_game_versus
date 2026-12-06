@@ -359,6 +359,312 @@ namespace
                            finite ? 1.0 : 0.0));
         }
     }
+
+    // ---------------- broad phase: sweep-and-prune + neighbour list ----------------
+    // The broad phase only decides WHICH pairs reach the contact code. If it misses a pair,
+    // the two fruits pass through each other, so every check here looks for overlap that the
+    // contact code would never allow. Measured with brute force (the reference) and with the
+    // buggy versions from 5 Dec 2026, so each limit sits between "correct" and "broken".
+
+    double overlapOf(const Fruit& a, const Fruit& b)
+    {
+        const double dx = static_cast<double>(b.pos.x) - a.pos.x, dy = static_cast<double>(b.pos.y) - a.pos.y;
+        return a.currentRadius + b.currentRadius - std::sqrt(dx * dx + dy * dy);
+    }
+
+    // Worst overlap of any live pair, divided by the smaller radius (1.0 = the small fruit is halfway inside).
+    double worstOverlapRatio(const PhysicsWorld& w)
+    {
+        const auto& f = w.fruits();
+        double worst = 0.0;
+        for (std::size_t i = 0; i < f.size(); ++i) {
+            if (!f[i].alive) continue;
+            for (std::size_t j = i + 1; j < f.size(); ++j) {
+                if (!f[j].alive) continue;
+                const double smaller = std::min(f[i].currentRadius, f[j].currentRadius);
+                worst = std::max(worst, overlapOf(f[i], f[j]) / smaller);
+            }
+        }
+        return worst;
+    }
+
+    void broadphase(Report& rep)
+    {
+        std::printf("\nBroad phase: sweep-and-prune + neighbour list\n");
+
+        // B.1 Big fruit (tier 4) falls onto a small one (tier 0) at the same x.
+        //     The big fruit has the smaller left edge, so it comes FIRST in the sweep list and the
+        //     small one is BELOW it: the case the wrong y test (bottom vs bottom) skipped.
+        //     Correct: worst overlap 1.29, final 0.08. Wrong y test: worst 26.9, the orange sinks onto the floor.
+        {
+            const float r0 = radiusOfTier(0), r4 = radiusOfTier(4);
+            const debug::Scene scene = makeScene("big on small", {place(0, 0, 200.f, restY(r0)),
+                                                                  place(0, 4, 200.f, restY(r0) - r0 - r4 - 20.f)}, 240);
+            double worst = 0.0, last = 0.0;
+            bool bigAbove = true;
+            simulate(scene, 240, [&](int, const PhysicsWorld& w) {
+                const Fruit& small = w.fruits()[0];
+                const Fruit& big   = w.fruits()[1];
+                last  = overlapOf(small, big);
+                worst = std::max(worst, last);
+                bigAbove = bigAbove && big.pos.y < small.pos.y;
+            });
+            rep.result(worst < 2.5 && last < 0.5 && bigAbove,
+                       "big fruit dropped on a small one: no pass-through (pair found when the lower fruit is second in the sweep)",
+                       fmt("worst overlap %.3f (limit 2.5), final overlap %.3f (limit 0.5), big stays above: %.0f",
+                           worst, last, bigAbove ? 1.0 : 0.0));
+        }
+
+        // B.2 A fruit appears INSIDE another one after the neighbour list was built (tick 60, 1 unit deep).
+        //     Nothing has moved yet, so only the "fruit count changed" rule can rebuild the list.
+        //     Correct: worst overlap 0.18 after the spawn, cherry ends on top (y 468.1).
+        //     Without the count rule: overlap 52.7, the cherry falls through the orange to the floor.
+        //     (This is also the path a merge will take: a new fruit spawned between contacts.)
+        {
+            const float rB = radiusOfTier(4), rA = radiusOfTier(0);
+            const float cherryY = restY(rB) - rB - rA + 1.f;   // 1 unit inside the orange
+            const debug::Scene scene = makeScene("spawn inside", {place(0, 4, 200.f, restY(rB)),
+                                                                  place(60, 0, 200.f, cherryY)}, 120);
+            double worst = 0.0;
+            bool onTop = true;
+            simulate(scene, 120, [&](int tick, const PhysicsWorld& w) {
+                if (tick <= 60 || w.fruits().size() < 2) return;
+                worst = std::max(worst, overlapOf(w.fruits()[0], w.fruits()[1]));
+                onTop = onTop && w.fruits()[1].pos.y < w.fruits()[0].pos.y;
+            });
+            rep.result(worst < 0.5 && onTop, "fruit spawned inside another after the list was built: pushed out, not lost",
+                       fmt("worst overlap ticks 61-120 %.3f (limit 0.5), cherry stays above the orange: %.0f",
+                           worst, onTop ? 1.0 : 0.0));
+        }
+
+        // B.3 Dense piles from the scene files: no pair ever sinks deeper than half the smaller radius.
+        //     Correct (= brute force): determinism 0.311, bench 0.256, test3 0.163.
+        //     Any missed pair: 2.0 (one fruit completely inside the other).
+        struct FileScene { const char* path; int ticks; };
+        const FileScene files[] = {{"assets/scenes/determinism.txt", 0},
+                                   {"assets/scenes/bench.txt", 0},
+                                   {"assets/scenes/test3.txt", 3000}};   // the first 3000 ticks hold all 20 drops
+        for (const FileScene& fs : files) {
+            debug::Scene scene;
+            std::vector<std::string> errors;
+            if (!debug::loadScene(fs.path, scene, errors)) {
+                rep.result(false, std::string("dense pile ") + fs.path, "could not load the scene (run from the exe folder)");
+                continue;
+            }
+            const int ticks = fs.ticks > 0 ? fs.ticks : scene.endTick;
+            double worst = 0.0;
+            int worstTick = 0;
+            simulate(scene, ticks, [&](int tick, const PhysicsWorld& w) {
+                const double r = worstOverlapRatio(w);
+                if (r > worst) { worst = r; worstTick = tick; }
+            });
+            rep.result(worst < 0.5, std::string("dense pile, no pass-through: ") + fs.path,
+                       fmt("%.0f ticks, worst overlap / smaller radius %.3f at tick %.0f (limit 0.5)",
+                           static_cast<double>(ticks), worst, static_cast<double>(worstTick)));
+        }
+    }
+
+    // ---------------- merges ----------------
+    // Fruits are created with addFruit and stepped directly, so every check can read the merge events
+    // before they are cleared. Same-tier fruits start 0.5 units overlapped: exactly touching
+    // (distance = r1 + r2) may or may not merge depending on float rounding.
+
+    struct MergeRun
+    {
+        std::vector<MergeEvent> events;    // every event, in order
+        std::vector<int> eventTick;        // tick of each event (1 = first step)
+    };
+
+    // Steps 'ticks' times, collecting the events of every tick before clearing them.
+    MergeRun stepCollect(PhysicsWorld& w, int ticks, int firstTick = 1)
+    {
+        MergeRun run;
+        for (int t = 0; t < ticks; ++t) {
+            w.step();
+            for (const MergeEvent& e : w.mergeEvents()) {
+                run.events.push_back(e);
+                run.eventTick.push_back(firstTick + t);
+            }
+            w.clearEvents();
+        }
+        return run;
+    }
+
+    std::string fruitList(const PhysicsWorld& w)
+    {
+        std::string out;
+        for (const Fruit& f : w.fruits())
+            out += fmt("[id %.0f tier %.0f] ", static_cast<double>(f.id), static_cast<double>(f.tier));
+        return out.empty() ? "none" : out;
+    }
+
+    void merges(Report& rep)
+    {
+        std::printf("\nMerges\n");
+        const float r0 = radiusOfTier(0), r1 = radiusOfTier(1), r4 = radiusOfTier(4), r10 = radiusOfTier(10);
+        const float touch = 0.5f;   // overlap used to make "touching" independent of float rounding
+
+        // M.1 Two cherries touching -> one strawberry at the midpoint, one event with both ids.
+        {
+            PhysicsWorld w;
+            w.addFruit(0, {200.f - r0 + touch / 2, restY(r0)});
+            w.addFruit(0, {200.f + r0 - touch / 2, restY(r0)});
+            const MergeRun run = stepCollect(w, 1);
+            const bool oneEvent = run.events.size() == 1;
+            const MergeEvent e = oneEvent ? run.events[0] : MergeEvent{};
+            const bool okEvent = oneEvent && e.createdTier == 1 && e.idA == 0 && e.idB == 1 && !e.watermelonPair &&
+                                 std::fabs(e.pos.x - 200.f) < 0.01f && std::fabs(e.pos.y - restY(r0)) < 0.5f;
+            const bool okFruits = w.fruits().size() == 1 && w.fruits()[0].tier == 1 && w.fruits()[0].id == 2 &&
+                                  std::fabs(w.fruits()[0].pos.x - 200.f) < 0.01f;
+            rep.result(okEvent && okFruits, "two cherries touching -> one strawberry at the midpoint, one event",
+                       fmt("events %.0f", static_cast<double>(run.events.size())) +
+                       (oneEvent ? fmt(" (tier %.0f, ids %.0f+%.0f, ", e.createdTier, static_cast<double>(e.idA),
+                                       static_cast<double>(e.idB)) + fmt("pos %.2f, %.2f)", e.pos.x, e.pos.y)
+                                 : std::string()) +
+                       "; fruits after the tick: " + fruitList(w));
+        }
+
+        // M.2 Chain (roadmap): a strawberry resting on two cherries. The cherries merge into a strawberry
+        //     that touches the first one, so a grape must follow in the next ticks.
+        {
+            PhysicsWorld w;
+            w.addFruit(0, {150.f - r0 + touch / 2, restY(r0)});
+            w.addFruit(0, {150.f + r0 - touch / 2, restY(r0)});
+            w.addFruit(1, {150.f, restY(r0) - r0 - r1 + 3.f});
+            const MergeRun run = stepCollect(w, 30);
+            const bool ok = run.events.size() == 2 && run.events[0].createdTier == 1 && run.events[1].createdTier == 2 &&
+                            run.eventTick[1] <= 10 && w.fruits().size() == 1 && w.fruits()[0].tier == 2;
+            rep.result(ok, "chain: two cherries -> strawberry -> grape with the strawberry above",
+                       fmt("events %.0f", static_cast<double>(run.events.size())) +
+                       (run.events.size() >= 2 ? fmt(" (tier %.0f at tick %.0f, ", run.events[0].createdTier,
+                                                     static_cast<double>(run.eventTick[0])) +
+                                                 fmt("tier %.0f at tick %.0f; need the grape by tick 10)",
+                                                     run.events[1].createdTier, static_cast<double>(run.eventTick[1]))
+                                               : std::string()) +
+                       "; fruits after 30 ticks: " + fruitList(w));
+        }
+
+        // M.3 Three cherries in a row, all touching: exactly one merge (lowest ids 0+1) and one cherry left.
+        //     Catches a fruit taking part in two merges in the same substep (consumedSubStep).
+        {
+            PhysicsWorld w;
+            for (int k = 0; k < 3; ++k) w.addFruit(0, {150.f + k * (2.f * r0 - touch), restY(r0)});
+            const MergeRun run = stepCollect(w, 1);
+            int cherries = 0, strawberries = 0;
+            for (const Fruit& f : w.fruits()) { cherries += f.tier == 0; strawberries += f.tier == 1; }
+            const bool ok = run.events.size() == 1 && run.events[0].idA == 0 && run.events[0].idB == 1 &&
+                            cherries == 1 && strawberries == 1 && w.fruits().size() == 2;
+            rep.result(ok, "three cherries touching -> exactly one merge (ids 0+1) and one leftover cherry",
+                       fmt("events %.0f", static_cast<double>(run.events.size())) +
+                       (run.events.empty() ? std::string()
+                                           : fmt(" (ids %.0f+%.0f)", static_cast<double>(run.events[0].idA),
+                                                 static_cast<double>(run.events[0].idB))) +
+                       "; fruits: " + fruitList(w));
+        }
+
+        // M.4 Two watermelons: both disappear, no new fruit, one event flagged as a watermelon pair.
+        {
+            PhysicsWorld w;
+            w.addFruit(10, {200.f - r10 + touch / 2, restY(r10)});
+            w.addFruit(10, {200.f + r10 - touch / 2, restY(r10)});
+            const MergeRun run = stepCollect(w, 1);
+            const bool ok = run.events.size() == 1 && run.events[0].watermelonPair && w.fruits().empty();
+            rep.result(ok, "two watermelons -> both removed, one event with watermelonPair",
+                       fmt("events %.0f", static_cast<double>(run.events.size())) +
+                       (run.events.empty() ? std::string()
+                                           : fmt(", watermelonPair %.0f, createdTier %.0f",
+                                                 run.events[0].watermelonPair ? 1.0 : 0.0,
+                                                 static_cast<double>(run.events[0].createdTier))) +
+                       "; fruits left: " + fruitList(w));
+        }
+
+        // M.5 Growth: the new fruit appears at mergeGrowStartRadius x R and reaches exactly R after
+        //     mergeGrowTicks more ticks, in equal steps, then stays at R. Two oranges -> one apple (tier 5).
+        {
+            PhysicsWorld w;
+            w.addFruit(4, {200.f - r4 + touch / 2, restY(r4)});
+            w.addFruit(4, {200.f + r4 - touch / 2, restY(r4)});
+            const float R = radiusOfTier(5);
+            const float start = cfg::mergeGrowStartRadius;
+            const int growTicks = cfg::mergeGrowTicks;
+            std::string seen;
+            bool ok = true;
+            for (int t = 1; t <= growTicks + 3; ++t) {
+                w.step();
+                w.clearEvents();
+                if (w.fruits().size() != 1) { ok = false; seen += "wrong fruit count "; break; }
+                const int grown = std::min(t - 1, growTicks);            // tick 1 = creation tick
+                const float expected = R * (start + (1.f - start) * static_cast<float>(grown) / growTicks);
+                const float r = w.fruits()[0].currentRadius;
+                ok = ok && std::fabs(r - expected) < 1e-3f;
+                seen += fmt("%.2f ", r);
+            }
+            rep.result(ok, "growth: new fruit goes from start x R to exactly R in mergeGrowTicks ticks",
+                       fmt("tier 5, R %.2f; radius per tick: ", R) + seen +
+                       fmt("(expected %.2f first, then +%.2f per tick)", R * start, R * (1.f - start) / growTicks));
+        }
+
+        // M.6 Order after removing dead fruits: survivors keep their ids, the vector stays sorted by id,
+        //     and fruits that did not merge do not move. An orange (id 0) and a strawberry (id 3) at rest
+        //     on the floor, two cherries (ids 1, 2) merging between them.
+        {
+            PhysicsWorld w;
+            w.addFruit(4, {60.f, restY(r4)});
+            w.addFruit(0, {200.f - r0 + touch / 2, restY(r0)});
+            w.addFruit(0, {200.f + r0 - touch / 2, restY(r0)});
+            w.addFruit(1, {340.f, restY(r1)});
+            stepCollect(w, 10);
+            const auto& f = w.fruits();
+            const bool ids = f.size() == 3 && f[0].id == 0 && f[1].id == 3 && f[2].id == 4;
+            const bool still = ids && std::fabs(f[0].pos.x - 60.f) < 0.01f && std::fabs(f[1].pos.x - 340.f) < 0.01f &&
+                               f[2].tier == 1 && std::fabs(f[2].pos.x - 200.f) < 0.01f;
+            rep.result(ids && still, "after a merge: survivors keep ids and order, non-merging fruits do not move",
+                       "fruits after 10 ticks: " + fruitList(w) +
+                       (f.size() == 3 ? fmt("; x: %.2f, ", f[0].pos.x) + fmt("%.2f, %.2f", f[1].pos.x, f[2].pos.x)
+                                      : std::string()));
+        }
+
+        // M.7 Bookkeeping in a real pile (determinism scene): every tick the fruits are sorted by id with
+        //     no duplicates, all alive, and the count matches the events:
+        //     fruits = fruits added - (normal merges) - 2 x (watermelon pairs).
+        {
+            debug::Scene scene;
+            std::vector<std::string> errors;
+            if (!debug::loadScene("assets/scenes/determinism.txt", scene, errors)) {
+                rep.result(false, "pile bookkeeping (determinism scene)", "could not load the scene (run from the exe folder)");
+                return;
+            }
+            PhysicsWorld w;
+            debug::ScenePlayer player(scene);
+            int added = 0, normal = 0, pairs = 0, badTick = 0;
+            std::size_t before = 0;
+            std::string problem;
+            for (int t = 1; t <= scene.endTick && problem.empty(); ++t) {
+                before = w.fruits().size();
+                player.applyActions(w);
+                added += static_cast<int>(w.fruits().size() - before);
+                player.step(w);
+                for (const MergeEvent& e : w.mergeEvents()) (e.watermelonPair ? pairs : normal)++;
+                w.clearEvents();
+                const auto& f = w.fruits();
+                for (std::size_t i = 0; i < f.size() && problem.empty(); ++i) {
+                    if (!f[i].alive) problem = fmt("dead fruit id %.0f still in the vector", static_cast<double>(f[i].id));
+                    else if (i > 0 && f[i].id <= f[i - 1].id) problem = "ids not strictly increasing: " + fruitList(w);
+                }
+                if (problem.empty() && static_cast<int>(f.size()) != added - normal - 2 * pairs)
+                    problem = fmt("%.0f fruits but ", static_cast<double>(f.size())) +
+                              fmt("added %.0f - merges %.0f", static_cast<double>(added), static_cast<double>(normal)) +
+                              fmt(" - 2 x pairs %.0f", static_cast<double>(pairs));
+                if (!problem.empty()) badTick = t;
+            }
+            rep.result(problem.empty(), "pile bookkeeping: ids sorted and unique, no dead fruits, count matches events",
+                       problem.empty() ? fmt("%.0f ticks, ", static_cast<double>(scene.endTick)) +
+                                             fmt("%.0f fruits added, ", static_cast<double>(added)) +
+                                             fmt("%.0f merges, ", static_cast<double>(normal)) +
+                                             fmt("%.0f watermelon pairs", static_cast<double>(pairs))
+                                       : fmt("tick %.0f: ", static_cast<double>(badTick)) + problem);
+        }
+    }
 }
 
 namespace checks
@@ -370,8 +676,10 @@ namespace checks
         if (all || which == "step1") step1(rep);
         if (all || which == "step2") step2(rep);
         if (all || which == "step4") step4(rep);
+        if (all || which == "broadphase") broadphase(rep);
+        if (all || which == "merges") merges(rep);
         if (rep.passed + rep.failed == 0) {
-            std::printf("Unknown check '%s' (use step1, step2, step4 or all)\n", which.c_str());
+            std::printf("Unknown check '%s' (use step1, step2, step4, broadphase, merges or all)\n", which.c_str());
             return 2;
         }
         std::printf("\n%d passed, %d failed\n", rep.passed, rep.failed);
