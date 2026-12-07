@@ -1,4 +1,5 @@
 #pragma once
+
 #include "input/Controller.hpp"
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/WindowBase.hpp>

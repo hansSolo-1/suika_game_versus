@@ -56,3 +56,7 @@ void KeyboardController::reset()
 {
     teclaAnterior_ = false;
 }
+
+void Controller::reset()
+{
+}
