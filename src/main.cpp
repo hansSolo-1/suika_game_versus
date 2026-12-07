@@ -16,7 +16,7 @@
 int main(int argc, char* argv[])
 {
     // --- Scene name from the command line ---
-    std::string sceneName = "test1";
+    std::string sceneName = "bench30";
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--scene" && i + 1 < argc) sceneName = argv[++i];
@@ -39,13 +39,12 @@ int main(int argc, char* argv[])
     window.setFramerateLimit(60);
 
     // --- Step 0.7: font with fallback ---
-    const array<string, 2> fontPaths = 
-    {
+    const std::array<std::string, 2> fontPaths = {
         "assets/fonts/font.ttf",
         "C:/Windows/Fonts/arial.ttf"
     };
     sf::Font font;
-    string loadedPath;
+    std::string loadedPath;
     for (const auto& path : fontPaths) {
         if (font.openFromFile(path)) {
             loadedPath = path;
@@ -53,7 +52,7 @@ int main(int argc, char* argv[])
         }
     }
     if (loadedPath.empty()) {
-        cerr << "No font found\n";
+        std::cerr << "No font found\n";
         return 1;
     }
 
@@ -88,13 +87,10 @@ int main(int argc, char* argv[])
         mergeTotal  = 0;
     };
 
-    while (window.isOpen())
-    {
+    while (window.isOpen()) {
         // SFML 3: events are std::optional<sf::Event>, queried by type
-        while (const optional event = window.pollEvent())
-        {
-            if (event->is<sf::Event::Closed>())
-            {
+        while (const std::optional event = window.pollEvent()) {
+            if (event->is<sf::Event::Closed>()) {
                 window.close();
             } else if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
                 if (key->scancode == sf::Keyboard::Scan::P) paused = !paused;
