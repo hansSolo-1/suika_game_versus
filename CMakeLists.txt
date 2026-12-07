@@ -33,15 +33,9 @@ FetchContent_Declare(SFML
 )
 FetchContent_MakeAvailable(SFML)
 
-option(USE_FAKE_PHYSICS "Compile PhysicsWorldFake.cpp instead of PhysicsWorld.cpp" ON)
-
-# FIX 1: only files that exist. Add SpatialGrid.cpp when it is created.
+# Real physics (sweep-and-prune + neighbour list). The fake physics was removed on 7 Dec 2026.
 set(PHYSICS_REAL
     src/physics/PhysicsWorld.cpp
-    # src/physics/SpatialGrid.cpp
-)
-set(PHYSICS_FAKE
-    src/physics/PhysicsWorldFake.cpp
 )
 # FIX 6: uncomment each line when its .cpp exists (a missing file breaks configure)
 set(GAME_SRC
@@ -70,14 +64,7 @@ set(DEBUG_SRC
     src/debug/DebugDraw.cpp
 )
 
-add_executable(suika src/main.cpp ${DEBUG_SRC} ${GAME_SRC})
-if(USE_FAKE_PHYSICS)
-    target_sources(suika PRIVATE ${PHYSICS_FAKE})
-    message(STATUS "Physics: FAKE")
-else()
-    target_sources(suika PRIVATE ${PHYSICS_REAL})
-    message(STATUS "Physics: REAL")
-endif()
+add_executable(suika src/main.cpp ${DEBUG_SRC} ${GAME_SRC} ${PHYSICS_REAL})
 common_setup(suika)
 target_link_libraries(suika PRIVATE SFML::Graphics)
 

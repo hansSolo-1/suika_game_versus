@@ -229,7 +229,7 @@ namespace
     }
 
     // ---------------- step 4: fruit-fruit friction ----------------
-    // addFruit only creates fruits at rest, so every scene here gets its motion from gravity:
+    // The scenes only place fruits at rest, so every scene here gets its motion from gravity:
     // a small fruit (tier 2, r 28.1) dropped onto a bigger one (tier 4, r 39.1) resting on the floor.
     // Without fruit-fruit friction the contact force points through both centers, so the small fruit
     // could not start spinning until it reached the floor.
@@ -469,6 +469,9 @@ namespace
     // before they are cleared. Same-tier fruits start 0.5 units overlapped: exactly touching
     // (distance = r1 + r2) may or may not merge depending on float rounding.
 
+    // A fruit at rest: prevPos = pos (addFruit takes the previous position since 7 Dec 2026).
+    int addAtRest(PhysicsWorld& w, int tier, Vec2 pos) { return w.addFruit(tier, pos, pos); }
+
     struct MergeRun
     {
         std::vector<MergeEvent> events;    // every event, in order
@@ -507,8 +510,8 @@ namespace
         // M.1 Two cherries touching -> one strawberry at the midpoint, one event with both ids.
         {
             PhysicsWorld w;
-            w.addFruit(0, {200.f - r0 + touch / 2, restY(r0)});
-            w.addFruit(0, {200.f + r0 - touch / 2, restY(r0)});
+            addAtRest(w, 0, {200.f - r0 + touch / 2, restY(r0)});
+            addAtRest(w, 0, {200.f + r0 - touch / 2, restY(r0)});
             const MergeRun run = stepCollect(w, 1);
             const bool oneEvent = run.events.size() == 1;
             const MergeEvent e = oneEvent ? run.events[0] : MergeEvent{};
@@ -528,9 +531,9 @@ namespace
         //     that touches the first one, so a grape must follow in the next ticks.
         {
             PhysicsWorld w;
-            w.addFruit(0, {150.f - r0 + touch / 2, restY(r0)});
-            w.addFruit(0, {150.f + r0 - touch / 2, restY(r0)});
-            w.addFruit(1, {150.f, restY(r0) - r0 - r1 + 3.f});
+            addAtRest(w, 0, {150.f - r0 + touch / 2, restY(r0)});
+            addAtRest(w, 0, {150.f + r0 - touch / 2, restY(r0)});
+            addAtRest(w, 1, {150.f, restY(r0) - r0 - r1 + 3.f});
             const MergeRun run = stepCollect(w, 30);
             const bool ok = run.events.size() == 2 && run.events[0].createdTier == 1 && run.events[1].createdTier == 2 &&
                             run.eventTick[1] <= 10 && w.fruits().size() == 1 && w.fruits()[0].tier == 2;
@@ -548,7 +551,7 @@ namespace
         //     Catches a fruit taking part in two merges in the same substep (consumedSubStep).
         {
             PhysicsWorld w;
-            for (int k = 0; k < 3; ++k) w.addFruit(0, {150.f + k * (2.f * r0 - touch), restY(r0)});
+            for (int k = 0; k < 3; ++k) addAtRest(w, 0, {150.f + k * (2.f * r0 - touch), restY(r0)});
             const MergeRun run = stepCollect(w, 1);
             int cherries = 0, strawberries = 0;
             for (const Fruit& f : w.fruits()) { cherries += f.tier == 0; strawberries += f.tier == 1; }
@@ -565,8 +568,8 @@ namespace
         // M.4 Two watermelons: both disappear, no new fruit, one event flagged as a watermelon pair.
         {
             PhysicsWorld w;
-            w.addFruit(10, {200.f - r10 + touch / 2, restY(r10)});
-            w.addFruit(10, {200.f + r10 - touch / 2, restY(r10)});
+            addAtRest(w, 10, {200.f - r10 + touch / 2, restY(r10)});
+            addAtRest(w, 10, {200.f + r10 - touch / 2, restY(r10)});
             const MergeRun run = stepCollect(w, 1);
             const bool ok = run.events.size() == 1 && run.events[0].watermelonPair && w.fruits().empty();
             rep.result(ok, "two watermelons -> both removed, one event with watermelonPair",
@@ -582,8 +585,8 @@ namespace
         //     mergeGrowTicks more ticks, in equal steps, then stays at R. Two oranges -> one apple (tier 5).
         {
             PhysicsWorld w;
-            w.addFruit(4, {200.f - r4 + touch / 2, restY(r4)});
-            w.addFruit(4, {200.f + r4 - touch / 2, restY(r4)});
+            addAtRest(w, 4, {200.f - r4 + touch / 2, restY(r4)});
+            addAtRest(w, 4, {200.f + r4 - touch / 2, restY(r4)});
             const float R = radiusOfTier(5);
             const float start = cfg::mergeGrowStartRadius;
             const int growTicks = cfg::mergeGrowTicks;
@@ -609,10 +612,10 @@ namespace
         //     on the floor, two cherries (ids 1, 2) merging between them.
         {
             PhysicsWorld w;
-            w.addFruit(4, {60.f, restY(r4)});
-            w.addFruit(0, {200.f - r0 + touch / 2, restY(r0)});
-            w.addFruit(0, {200.f + r0 - touch / 2, restY(r0)});
-            w.addFruit(1, {340.f, restY(r1)});
+            addAtRest(w, 4, {60.f, restY(r4)});
+            addAtRest(w, 0, {200.f - r0 + touch / 2, restY(r0)});
+            addAtRest(w, 0, {200.f + r0 - touch / 2, restY(r0)});
+            addAtRest(w, 1, {340.f, restY(r1)});
             stepCollect(w, 10);
             const auto& f = w.fruits();
             const bool ids = f.size() == 3 && f[0].id == 0 && f[1].id == 3 && f[2].id == 4;

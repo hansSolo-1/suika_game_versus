@@ -155,7 +155,7 @@ namespace debug
         // Actions are sorted and every tick is visited once, so only "== tick_" can match here.
         while (next_ < actions.size() && actions[next_].tick == tick_) {
             const SceneAction& a = actions[next_];
-            world.addFruit(a.tier, Vec2{a.x, a.y});
+            world.addFruit(a.tier, Vec2{a.x, a.y}, Vec2{a.x, a.y});
             ++next_;
         }
     }
