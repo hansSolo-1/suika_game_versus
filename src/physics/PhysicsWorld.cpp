@@ -11,9 +11,9 @@ const float inf = std::numeric_limits<float>::infinity();
 const float margin = 1.f;
 const float skin = 4.f;
 
-int PhysicsWorld::addFruit(int tier, Vec2 pos, bool fromMerge, int age){
+int PhysicsWorld::addFruit(int tier, Vec2 pos, Vec2 prevPos, bool fromMerge, int age){
     float startFactor = fromMerge? cfg::mergeGrowStartRadius : 1.f;
-    fruits_.push_back({nextId_, pos, pos, 0.0f, 0.0f, {0.0f, 0.0f}, tier, true, age, fruitTypes[tier].radius * startFactor, false, fromMerge? 0 : cfg::mergeGrowTicks, fromMerge});
+    fruits_.push_back({nextId_, pos, prevPos, 0.0f, 0.0f, {0.0f, 0.0f}, tier, true, age, fruitTypes[tier].radius * startFactor, false, fromMerge? 0 : cfg::mergeGrowTicks, fromMerge});
     return nextId_++;
 }
 
@@ -266,7 +266,7 @@ void PhysicsWorld::applyMerge_(){
         a.alive = false;
         b.alive = false;
         MergeEvent e = {a.tier + 1, (a.pos + b.pos) / 2, a.id, b.id, a.tier == 10};
-        if(!e.watermelonPair) addFruit(e.createdTier, e.pos, true);
+        if(!e.watermelonPair) addFruit(e.createdTier, e.pos, e.pos, true);
         events_.push_back(e);
     }
     toMerge_.clear();

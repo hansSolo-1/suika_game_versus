@@ -41,7 +41,7 @@ private:
     
 
 public:
-    int addFruit(int tier, Vec2 pos, bool fromMerge = false, int age = 0);
+    int addFruit(int tier, Vec2 pos, Vec2 prevPos, bool fromMerge = false, int age = 0);
     void step();
     const std::vector<Fruit>& fruits() const;
     const std::vector<MergeEvent>& mergeEvents() const;
