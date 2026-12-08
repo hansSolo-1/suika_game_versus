@@ -4,6 +4,7 @@
 int fruitCount(const std::vector<Fruit>& fruits)
 {
     int n = 0;
+
     for (const Fruit& f : fruits)
         if (f.alive)
             ++n;
@@ -14,19 +15,28 @@ double heightPenalty(const std::vector<Fruit>& fruits)
 {
     const double rango = 150.0;      // por debajo de esta distancia a la línea, empieza a penalizar
     double tope = cfg::floorY;       // si no hay frutas, el "tope" es el suelo
+    double falta;
+    double penalizacion;
 
     for (const Fruit& f : fruits)
     {
-        if (!f.alive) continue;
+        if (!f.alive)
+            continue;
+            
         double borde = f.pos.y - f.currentRadius;   // borde superior de la fruta
-        if (borde < tope) tope = borde;             // y más chica = más alto
+        if (borde < tope)
+            tope = borde;             // y más chica = más alto
     }
 
     double dist = tope - cfg::dangerLineY;          // distancia a la línea de peligro
-    if (dist >= rango) return 0.0;                  // lejos: sin penalización
-
-    double falta = rango - dist;
-    return falta * falta;                           // al cuadrado: "muy cerca" es mucho peor
+    if (dist >= rango)
+        penalizacion = 0.0;
+    else
+    {
+        falta = rango - dist; // lejos: sin penalización
+        penalizacion = falta * falta; // al cuadrado: "muy cerca" es mucho peor
+    }
+    return(penalizacion);                                  
 }
 
 double roughness(const std::vector<Fruit>& fruits)
