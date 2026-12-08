@@ -43,8 +43,8 @@ set(GAME_SRC
     # src/game/Game.cpp
     # src/input/KeyboardController.cpp
     # src/render/BoardRenderer.cpp
-    # src/ai/RandomAIController.cpp
-    # src/ai/Evaluator.cpp
+    src/ai/RandomAIController.cpp
+    src/ai/Evaluator.cpp
 )
 
 function(common_setup target)
