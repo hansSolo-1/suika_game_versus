@@ -74,7 +74,8 @@ common_setup(physics_sandbox)
 target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
 # ---- 3. evaluator tests: no window, no physics ----  (FIX 2: names/paths)
-add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp)
+# Evaluator reads Board -> PhysicsWorld, so the physics is linked too. Add src/game/Board.cpp when it exists.
+add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp ${PHYSICS_REAL})
 common_setup(evaluator_tests)
 
 # ---- Step 0.5: copy assets/ next to the game ----  (FIX 3: one copy only)
