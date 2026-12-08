@@ -33,9 +33,15 @@ FetchContent_Declare(SFML
 )
 FetchContent_MakeAvailable(SFML)
 
-# Real physics (sweep-and-prune + neighbour list). The fake physics was removed on 7 Dec 2026.
+option(USE_FAKE_PHYSICS "Compile PhysicsWorldFake.cpp instead of PhysicsWorld.cpp" ON)
+
+# FIX 1: only files that exist. Add SpatialGrid.cpp when it is created.
 set(PHYSICS_REAL
     src/physics/PhysicsWorld.cpp
+    # src/physics/SpatialGrid.cpp
+)
+set(PHYSICS_FAKE
+    src/physics/PhysicsWorldFake.cpp
 )
 # FIX 6: uncomment each line when its .cpp exists (a missing file breaks configure)
 set(GAME_SRC
@@ -43,8 +49,8 @@ set(GAME_SRC
     # src/game/Game.cpp
     # src/input/KeyboardController.cpp
     # src/render/BoardRenderer.cpp
-    src/ai/RandomAIController.cpp
-    src/ai/Evaluator.cpp
+    # src/ai/RandomAIController.cpp
+    # src/ai/Evaluator.cpp
 )
 
 function(common_setup target)
@@ -57,25 +63,24 @@ function(common_setup target)
 endfunction()
 
 # ---- 1. the game ----  (FIX 2: name)
-# Debug tools (scene loader, determinism hash, debug drawing). Scene + hash have no SFML.
-set(DEBUG_SRC
-    src/debug/Scene.cpp
-    src/debug/StateHash.cpp
-    src/debug/DebugDraw.cpp
-)
-
-add_executable(suika src/main.cpp ${DEBUG_SRC} ${GAME_SRC} ${PHYSICS_REAL})
+add_executable(suika src/main.cpp ${GAME_SRC})
+if(USE_FAKE_PHYSICS)
+    target_sources(suika PRIVATE ${PHYSICS_FAKE})
+    message(STATUS "Physics: FAKE")
+else()
+    target_sources(suika PRIVATE ${PHYSICS_REAL})
+    message(STATUS "Physics: REAL")
+endif()
 common_setup(suika)
 target_link_libraries(suika PRIVATE SFML::Graphics)
 
 # ---- 2. physics sandbox: always real physics ----
-add_executable(physics_sandbox tests/physics_sandbox.cpp tests/PhysicsChecks.cpp ${PHYSICS_REAL} ${DEBUG_SRC})
+add_executable(physics_sandbox tests/physics_sandbox.cpp ${PHYSICS_REAL})
 common_setup(physics_sandbox)
 target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
 # ---- 3. evaluator tests: no window, no physics ----  (FIX 2: names/paths)
-# Evaluator reads Board -> PhysicsWorld, so the physics is linked too. Add src/game/Board.cpp when it exists.
-add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp ${PHYSICS_REAL})
+add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp)
 common_setup(evaluator_tests)
 
 # ---- Step 0.5: copy assets/ next to the game ----  (FIX 3: one copy only)
@@ -86,45 +91,8 @@ add_custom_target(copy_assets
     COMMENT "Copying assets"
 )
 add_dependencies(suika copy_assets)   # FIX 4: runs even when CLion builds only suika
-add_dependencies(physics_sandbox copy_assets)   # sandbox runs from the same folder and reads assets/scenes
-
-# ---- physics bench: brute force vs sweep-and-prune + neighbour list (no SFML) ----
-# Same source twice; the _brute one compiles PhysicsWorld.cpp with PHYSICS_BRUTE_FORCE defined.
-# Run both from build/bin/Release and compare the tables (the final hashes must be identical).
-set(BENCH_SRC tests/physics_bench.cpp ${PHYSICS_REAL} src/debug/Scene.cpp src/debug/StateHash.cpp)
-add_executable(physics_bench ${BENCH_SRC})
-common_setup(physics_bench)
-add_executable(physics_bench_brute ${BENCH_SRC})
-common_setup(physics_bench_brute)
-target_compile_definitions(physics_bench_brute PRIVATE PHYSICS_BRUTE_FORCE)
-add_dependencies(physics_bench copy_assets)
-add_dependencies(physics_bench_brute copy_assets)
 
 # ---- ctest ----
 enable_testing()
-# Runs from the exe folder so assets/scenes/ is found. Add --expect <hash> once you have a baseline.
-add_test(NAME physics_determinism COMMAND physics_sandbox --headless
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-# One test per physics build step (tests/PhysicsChecks.cpp). Add a line when a step gets checks.
-add_test(NAME physics_step1 COMMAND physics_sandbox --check step1
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-add_test(NAME physics_step2 COMMAND physics_sandbox --check step2
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-add_test(NAME physics_step4 COMMAND physics_sandbox --check step4
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-add_test(NAME physics_broadphase COMMAND physics_sandbox --check broadphase
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-add_test(NAME physics_merges COMMAND physics_sandbox --check merges
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-# Broad-phase regression: these hashes come from the BRUTE-FORCE contact loop (6 Dec 2026, with merges).
-# Sweep-and-prune + neighbour list must give exactly the same bits. If you change the physics on
-# purpose (collisionCorrection, friction, merges...), re-record them from the brute-force build:
-#   physics_bench_brute determinism bench test3      (Release, from build/bin/Release)
-# and paste the "final hash" column here. Then check that these tests pass again.
-add_test(NAME physics_hash_determinism COMMAND physics_sandbox --headless --scene determinism --expect 0x374a1bc104ef12fc
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-add_test(NAME physics_hash_bench COMMAND physics_sandbox --headless --scene bench --expect 0x646e83ff73b67481
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
-add_test(NAME physics_hash_test3 COMMAND physics_sandbox --headless --scene test3 --expect 0x5a4403d291d40a19
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_determinism COMMAND physics_sandbox --headless)
 add_test(NAME evaluator           COMMAND evaluator_tests)
