@@ -1,9 +1,7 @@
 #pragma once
-
 #include <SFML/Graphics.hpp>
 #include <memory>
 #include <cstdint>
-
 #include "game/Board.hpp"
 #include "input/Controller.hpp"
 
@@ -25,12 +23,15 @@ private:
     {
         Countdown,
         Playing,
+        Finishing,
         Finished
     };
 
     Estado estado_ = Estado::Countdown;
 
     int countdown_ = 0;
+    int finishTimer_ = 0;
+
     bool paused_ = false;
     bool escapeAnterior_ = false;
     bool rAnterior_ = false;
@@ -38,12 +39,18 @@ private:
 
     void tick();
     void draw();
-    void drawBoard(const Board& board, int jugador);
+
+    void drawBoard(
+        const Board& board,
+        int jugador
+    );
+
     void restart();
 
     sf::View createView(int jugador);
 
 public:
     Game();
+
     void run();
 };

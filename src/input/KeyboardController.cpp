@@ -1,18 +1,25 @@
 #include "input/KeyboardController.hpp"
-
 KeyboardController::KeyboardController(
-    const sf::WindowBase& window, bool jugador1)
-    : window_(window), jugador1_(jugador1)
+    const sf::WindowBase& window,
+    bool jugador1
+)
+    : window_(window),
+    jugador1_(jugador1)
 {
 }
 
-PlayerInput KeyboardController::update(const Board& board)
+PlayerInput KeyboardController::update(
+    const Board& board
+)
 {
+    static_cast<void>(board);
+
     PlayerInput input = { 0, false };
 
     if (!window_.hasFocus())
     {
         teclaAnterior_ = false;
+
         return input;
     }
 
@@ -22,15 +29,31 @@ PlayerInput KeyboardController::update(const Board& board)
 
     if (jugador1_)
     {
-        izquierda = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::A);
-        derecha = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::D);
-        soltar = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::S);
+        izquierda = sf::Keyboard::isKeyPressed(
+            sf::Keyboard::Scan::A
+        );
+
+        derecha = sf::Keyboard::isKeyPressed(
+            sf::Keyboard::Scan::D
+        );
+
+        soltar = sf::Keyboard::isKeyPressed(
+            sf::Keyboard::Scan::S
+        );
     }
     else
     {
-        izquierda = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::Left);
-        derecha = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::Right);
-        soltar = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::Down);
+        izquierda = sf::Keyboard::isKeyPressed(
+            sf::Keyboard::Scan::Left
+        );
+
+        derecha = sf::Keyboard::isKeyPressed(
+            sf::Keyboard::Scan::Right
+        );
+
+        soltar = sf::Keyboard::isKeyPressed(
+            sf::Keyboard::Scan::Down
+        );
     }
 
     if (izquierda && !derecha)
@@ -55,8 +78,4 @@ PlayerInput KeyboardController::update(const Board& board)
 void KeyboardController::reset()
 {
     teclaAnterior_ = false;
-}
-
-void Controller::reset()
-{
 }

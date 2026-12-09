@@ -2,9 +2,7 @@
 #include "input/KeyboardController.hpp"
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
-
 #include <string>
-
 Game::Game()
     : window_(
         sf::VideoMode({
@@ -19,15 +17,26 @@ Game::Game()
 {
     window_.setFramerateLimit(cfg::frameLimit);
 
-    fontLoaded_ = font_.openFromFile("assets/fonts/font.ttf");
+    fontLoaded_ = font_.openFromFile(
+        "assets/fonts/font.ttf"
+    );
 
     if (!fontLoaded_)
     {
-        fontLoaded_ = font_.openFromFile("C:/Windows/Fonts/arial.ttf");
+        fontLoaded_ = font_.openFromFile(
+            "C:/Windows/Fonts/arial.ttf"
+        );
     }
 
-    ctrl1_ = std::make_unique<KeyboardController>(window_, true);
-    ctrl2_ = std::make_unique<KeyboardController>(window_, false);
+    ctrl1_ = std::make_unique<KeyboardController>(
+        window_,
+        true
+    );
+
+    ctrl2_ = std::make_unique<KeyboardController>(
+        window_,
+        false
+    );
 }
 
 void Game::restart()
@@ -41,7 +50,10 @@ void Game::restart()
     ctrl2_->reset();
 
     countdown_ = 0;
+    finishTimer_ = 0;
+
     paused_ = false;
+
     escapeAnterior_ = false;
     rAnterior_ = false;
 
@@ -82,10 +94,23 @@ void Game::tick()
         }
 
         rAnterior_ = r;
+
         return;
     }
 
     rAnterior_ = r;
+
+    if (estado_ == Estado::Finishing)
+    {
+        finishTimer_++;
+
+        if (finishTimer_ >= cfg::gameOverScreenDelay)
+        {
+            estado_ = Estado::Finished;
+        }
+
+        return;
+    }
 
     if (paused_)
     {
@@ -117,7 +142,9 @@ void Game::tick()
 
     if (board1_.isLost() || board2_.isLost())
     {
-        estado_ = Estado::Finished;
+        finishTimer_ = 0;
+
+        estado_ = Estado::Finishing;
     }
 }
 
@@ -130,12 +157,17 @@ sf::View Game::createView(int jugador)
         )
     );
 
-    float ancho = static_cast<float>(window_.getSize().x);
-    float alto = static_cast<float>(window_.getSize().y);
+    float ancho =
+        static_cast<float>(window_.getSize().x);
+
+    float alto =
+        static_cast<float>(window_.getSize().y);
 
     float mitad = ancho / 2.f;
 
-    float proporcion = cfg::boxViewWidth / cfg::boxViewHeight;
+    float proporcion =
+        cfg::boxViewWidth / cfg::boxViewHeight;
+
     float proporcionActual = mitad / alto;
 
     float x = 0.f;
@@ -146,11 +178,13 @@ sf::View Game::createView(int jugador)
     if (proporcionActual > proporcion)
     {
         w = (alto * proporcion) / ancho;
+
         x = (mitad / ancho - w) / 2.f;
     }
     else
     {
         h = (mitad / proporcion) / alto;
+
         y = (1.f - h) / 2.f;
     }
 
@@ -169,7 +203,10 @@ sf::View Game::createView(int jugador)
     return view;
 }
 
-void Game::drawBoard(const Board& board, int jugador)
+void Game::drawBoard(
+    const Board& board,
+    int jugador
+)
 {
     window_.setView(createView(jugador));
 
@@ -178,7 +215,11 @@ void Game::drawBoard(const Board& board, int jugador)
     );
 
     caja.setPosition({ 0.f, 0.f });
-    caja.setFillColor(sf::Color(35, 35, 45));
+
+    caja.setFillColor(
+        sf::Color(35, 35, 45)
+    );
+
     caja.setOutlineThickness(3.f);
     caja.setOutlineColor(sf::Color::White);
 
@@ -188,30 +229,37 @@ void Game::drawBoard(const Board& board, int jugador)
         { cfg::boxWidth, 2.f }
     );
 
-    linea.setPosition({ 0.f, cfg::dangerLineY });
+    linea.setPosition({
+        0.f,
+        cfg::dangerLineY
+        });
+
     linea.setFillColor(sf::Color::Red);
 
     window_.draw(linea);
 
-    for (const Fruit& fruta : board.fruits())
+    for (Fruit fruta : board.fruits())
     {
         if (!fruta.alive)
         {
             continue;
         }
 
-        if (fruta.tier < 0 || fruta.tier >= numTiers)
+        if (fruta.tier < 0 ||
+            fruta.tier >= numTiers)
         {
             continue;
         }
 
-        const FruitType& tipo = fruitTypes[fruta.tier];
+        FruitType tipo = fruitTypes[fruta.tier];
 
-        sf::CircleShape circulo(tipo.radius);
+        float radio = fruta.currentRadius;
+
+        sf::CircleShape circulo(radio);
 
         circulo.setOrigin({
-            tipo.radius,
-            tipo.radius
+            radio,
+            radio
             });
 
         circulo.setPosition({
@@ -220,10 +268,15 @@ void Game::drawBoard(const Board& board, int jugador)
             });
 
         circulo.setFillColor(
-            sf::Color(tipo.r, tipo.g, tipo.b)
+            sf::Color(
+                tipo.r,
+                tipo.g,
+                tipo.b
+            )
         );
 
         circulo.setOutlineThickness(1.f);
+
         circulo.setOutlineColor(sf::Color::Black);
 
         window_.draw(circulo);
@@ -231,7 +284,9 @@ void Game::drawBoard(const Board& board, int jugador)
 
     int tier = board.heldTier();
 
-    if (tier >= 0 && tier < numTiers && !board.isLost())
+    if (tier >= 0 &&
+        tier < numTiers &&
+        !board.isLost())
     {
         float radio = fruitTypes[tier].radius;
 
@@ -244,7 +299,7 @@ void Game::drawBoard(const Board& board, int jugador)
 
         frutaActual.setPosition({
             board.cursorX(),
-            cfg::dropY + radio
+            cfg::dropY
             });
 
         frutaActual.setFillColor(
@@ -263,12 +318,17 @@ void Game::drawBoard(const Board& board, int jugador)
     {
         std::string mensaje =
             "Jugador " + std::to_string(jugador) +
-            "   Puntos: " + std::to_string(board.score());
+            "   Puntos: " +
+            std::to_string(board.score());
 
         sf::Text texto(font_, mensaje, 18);
 
         texto.setFillColor(sf::Color::White);
-        texto.setPosition({ 0.f, -30.f });
+
+        texto.setPosition({
+            0.f,
+            -30.f
+            });
 
         window_.draw(texto);
     }
@@ -285,8 +345,12 @@ void Game::draw()
         sf::FloatRect(
             { 0.f, 0.f },
             {
-                static_cast<float>(window_.getSize().x),
-                static_cast<float>(window_.getSize().y)
+                static_cast<float>(
+                    window_.getSize().x
+                ),
+                static_cast<float>(
+                    window_.getSize().y
+                )
             }
         )
     );
@@ -299,7 +363,8 @@ void Game::draw()
 
         if (estado_ == Estado::Countdown)
         {
-            int numero = 3 - countdown_ / cfg::tickRate;
+            int numero =
+                3 - countdown_ / cfg::tickRate;
 
             if (numero < 1)
             {
@@ -310,7 +375,8 @@ void Game::draw()
         }
         else if (estado_ == Estado::Finished)
         {
-            if (board1_.isLost() && board2_.isLost())
+            if (board1_.isLost() &&
+                board2_.isLost())
             {
                 if (board1_.score() > board2_.score())
                 {
@@ -334,11 +400,13 @@ void Game::draw()
                 mensaje = "Gana jugador 1";
             }
 
-            mensaje += " - Presiona R para revancha";
+            mensaje +=
+                " - Presiona R para revancha";
         }
         else if (paused_)
         {
-            mensaje = "PAUSA - ESC para continuar";
+            mensaje =
+                "PAUSA - ESC para continuar";
         }
 
         if (!mensaje.empty())
@@ -349,7 +417,9 @@ void Game::draw()
 
             texto.setPosition({
                 20.f,
-                static_cast<float>(window_.getSize().y) / 2.f
+                static_cast<float>(
+                    window_.getSize().y
+                ) / 2.f
                 });
 
             window_.draw(texto);
@@ -369,7 +439,7 @@ void Game::run()
 
     while (window_.isOpen())
     {
-        while (const auto evento = window_.pollEvent())
+        while (auto evento = window_.pollEvent())
         {
             if (evento->is<sf::Event::Closed>())
             {
@@ -384,9 +454,11 @@ void Game::run()
 
         acumulador += reloj.restart().asSeconds();
 
-        if (acumulador > DT * cfg::maxTicksPerFrame)
+        if (acumulador >
+            DT * cfg::maxTicksPerFrame)
         {
-            acumulador = DT * cfg::maxTicksPerFrame;
+            acumulador =
+                DT * cfg::maxTicksPerFrame;
         }
 
         int ticks = 0;
@@ -397,6 +469,7 @@ void Game::run()
             tick();
 
             acumulador -= DT;
+
             ticks++;
         }
 

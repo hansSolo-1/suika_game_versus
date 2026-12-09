@@ -4,31 +4,16 @@
 
 namespace
 {
-    float radiusOf(int tier)
+    float clampCursor(float x)
     {
-        if (tier < 0 || tier >= numTiers)
+        if (x < cfg::minCursor)
         {
-            return fruitTypes[0].radius;
+            x = cfg::minCursor;
         }
 
-        return fruitTypes[tier].radius;
-    }
-
-    float clampCursor(float x, int tier)
-    {
-        float radio = radiusOf(tier);
-
-        float minimo = cfg::leftWall + radio;
-        float maximo = cfg::rightWall - radio;
-
-        if (x < minimo)
+        if (x > cfg::maxCursor)
         {
-            x = minimo;
-        }
-
-        if (x > maximo)
-        {
-            x = maximo;
+            x = cfg::maxCursor;
         }
 
         return x;
@@ -40,14 +25,21 @@ Board::Board(std::uint32_t seed)
 {
     cursorX_ = cfg::boxWidth / 2.f;
 
-    heldTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
-    nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
+    heldTier_ = static_cast<int>(
+        rng_() % cfg::spawnableTiers
+        );
 
-    heldId_ = 0;
+    nextTier_ = static_cast<int>(
+        rng_() % cfg::spawnableTiers
+        );
+
+    heldCount_ = 1;
+
     score_ = 0;
     dropCooldown_ = 0;
     gameOverTimer_ = 0;
     settledTicks_ = 0;
+
     lost_ = false;
 }
 
@@ -60,43 +52,40 @@ void Board::update(const PlayerInput& input)
 
     cursorX_ += input.move * cfg::cursorSpeed;
 
-    cursorX_ = clampCursor(cursorX_, heldTier_);
+    cursorX_ = clampCursor(cursorX_);
 
     if (dropCooldown_ > 0)
     {
         dropCooldown_--;
     }
 
+    previousPositions_.clear();
+
+    for (Fruit fruta : world_.fruits())
+    {
+        if (fruta.alive)
+        {
+            previousPositions_.push_back({
+                fruta.id,
+                fruta.pos
+                });
+        }
+    }
+
     if (input.drop && dropCooldown_ == 0)
     {
-        float radio = radiusOf(heldTier_);
-
-        heldId_ = world_.addFruit(
-            heldTier_,
-            { cursorX_, cfg::dropY + radio }
-        );
-
-        heldTier_ = nextTier_;
-
-        nextTier_ = static_cast<int>(
-            rng_() % cfg::spawnableTiers
-            );
-
-        dropCooldown_ = cfg::dropCooldown;
-
-        cursorX_ = clampCursor(cursorX_, heldTier_);
-
-        settledTicks_ = 0;
+        forceDrop(cursorX_);
     }
 
     world_.step();
 
-    for (const MergeEvent& evento : world_.mergeEvents())
+    for (MergeEvent evento : world_.mergeEvents())
     {
-        if (evento.createdTier >= 0 &&
-            evento.createdTier < numTiers)
+        int tier = evento.createdTier - 1;
+
+        if (tier >= 0 && tier < numTiers)
         {
-            score_ += fruitTypes[evento.createdTier].points;
+            score_ += fruitTypes[tier].points;
         }
     }
 
@@ -105,17 +94,21 @@ void Board::update(const PlayerInput& input)
     bool peligro = false;
     bool quieto = true;
 
-    for (const Fruit& fruta : world_.fruits())
+    int cantidadActual = 0;
+
+    for (Fruit fruta : world_.fruits())
     {
         if (!fruta.alive)
         {
             continue;
         }
 
-        if (fruta.age > cfg::minFruitAgeForGameOver)
+        cantidadActual++;
+
+        if (fruta.touched)
         {
             float parteSuperior =
-                fruta.pos.y - radiusOf(fruta.tier);
+                fruta.pos.y - fruta.currentRadius;
 
             if (parteSuperior < cfg::dangerLineY)
             {
@@ -123,23 +116,47 @@ void Board::update(const PlayerInput& input)
             }
         }
 
-        float diferenciaX =
-            fruta.pos.x - fruta.prevPos.x;
+        bool encontrada = false;
 
-        float diferenciaY =
-            fruta.pos.y - fruta.prevPos.y;
+        for (auto anterior : previousPositions_)
+        {
+            if (anterior.first == fruta.id)
+            {
+                encontrada = true;
 
-        float movimiento =
-            diferenciaX * diferenciaX +
-            diferenciaY * diferenciaY;
+                float diferenciaX =
+                    fruta.pos.x - anterior.second.x;
 
-        float limite =
-            cfg::settleEpsilon * cfg::settleEpsilon;
+                float diferenciaY =
+                    fruta.pos.y - anterior.second.y;
 
-        if (movimiento > limite)
+                float movimiento =
+                    diferenciaX * diferenciaX +
+                    diferenciaY * diferenciaY;
+
+                float limite =
+                    cfg::settleEpsilon *
+                    cfg::settleEpsilon;
+
+                if (movimiento > limite)
+                {
+                    quieto = false;
+                }
+
+                break;
+            }
+        }
+
+        if (!encontrada)
         {
             quieto = false;
         }
+    }
+
+    if (previousPositions_.size() !=
+        static_cast<std::size_t>(cantidadActual))
+    {
+        quieto = false;
     }
 
     if (peligro)
@@ -151,7 +168,8 @@ void Board::update(const PlayerInput& input)
         gameOverTimer_ = 0;
     }
 
-    if (gameOverTimer_ >= cfg::gameOverDelay)
+    if (peligro &&
+        gameOverTimer_ >= cfg::gameOverDelay)
     {
         lost_ = true;
     }
@@ -164,11 +182,6 @@ void Board::update(const PlayerInput& input)
     {
         settledTicks_ = 0;
     }
-
-    if (settledTicks_ > cfg::settleTicks)
-    {
-        settledTicks_ = cfg::settleTicks;
-    }
 }
 
 void Board::forceDrop(float x)
@@ -178,13 +191,12 @@ void Board::forceDrop(float x)
         return;
     }
 
-    cursorX_ = clampCursor(x, heldTier_);
+    cursorX_ = clampCursor(x);
 
-    float radio = radiusOf(heldTier_);
-
-    heldId_ = world_.addFruit(
+    world_.addFruit(
         heldTier_,
-        { cursorX_, cfg::dropY + radio }
+        { cursorX_, cfg::dropY },
+        { cursorX_, cfg::dropY }
     );
 
     heldTier_ = nextTier_;
@@ -193,7 +205,7 @@ void Board::forceDrop(float x)
         rng_() % cfg::spawnableTiers
         );
 
-    cursorX_ = clampCursor(cursorX_, heldTier_);
+    heldCount_++;
 
     dropCooldown_ = cfg::dropCooldown;
 
@@ -207,12 +219,32 @@ void Board::stepHeadless()
     update(input);
 }
 
-const bool Board::isSettled()
+bool Board::isSettled(int ticks) const
 {
-    return settledTicks_ >= cfg::settleTicks;
+    return settledTicks_ >= ticks;
 }
 
-int Board::heldFruitId()
+int Board::insertFallingFruit(
+    int tier,
+    Vec2 pos,
+    Vec2 prevPos,
+    int age
+)
 {
-    return heldId_;
+    if (tier < 0 || tier >= numTiers)
+    {
+        return -1;
+    }
+
+    int id = world_.addFruit(
+        tier,
+        pos,
+        prevPos,
+        false,
+        age
+    );
+
+    settledTicks_ = 0;
+
+    return id;
 }
