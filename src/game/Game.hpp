@@ -5,8 +5,7 @@
 #include "game/Board.hpp"
 #include "input/Controller.hpp"
 
-class Game
-{
+class Game {
 private:
     sf::RenderWindow window_;
     sf::Font font_;
@@ -19,8 +18,7 @@ private:
     std::unique_ptr<Controller> ctrl1_;
     std::unique_ptr<Controller> ctrl2_;
 
-    enum class Estado
-    {
+    enum class Estado {
         Countdown,
         Playing,
         Finishing,
@@ -39,18 +37,11 @@ private:
 
     void tick();
     void draw();
-
-    void drawBoard(
-        const Board& board,
-        int jugador
-    );
-
+    void drawBoard(const Board& board, int jugador);
     void restart();
-
     sf::View createView(int jugador);
 
 public:
-    Game();
-
+    Game(bool randomAI = false);
     void run();
 };

@@ -1,11 +1,12 @@
 #include "game/Game.hpp"
 #include "input/KeyboardController.hpp"
+#include "ai/RandomAIController.hpp"
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
 #include <string>
 #include <vector>
 
-Game::Game()
+Game::Game(bool randomAI)
     : window_(
         sf::VideoMode({
             static_cast<unsigned int>(cfg::screenWidth),
@@ -16,15 +17,23 @@ Game::Game()
     ),
     board1_(seed_),
     board2_(seed_) {
+
     window_.setFramerateLimit(cfg::frameLimit);
 
     fontLoaded_ = font_.openFromFile("assets/fonts/font.ttf");
+
     if (!fontLoaded_) {
         fontLoaded_ = font_.openFromFile("C:/Windows/Fonts/arial.ttf");
     }
 
     ctrl1_ = std::make_unique<KeyboardController>(window_, true);
-    ctrl2_ = std::make_unique<KeyboardController>(window_, false);
+
+    if (randomAI) {
+        ctrl2_ = std::make_unique<RandomAIController>(seed_ + 1);
+    }
+    else {
+        ctrl2_ = std::make_unique<KeyboardController>(window_, false);
+    }
 }
 
 void Game::restart() {
@@ -78,6 +87,7 @@ void Game::tick() {
         if (finishTimer_ >= cfg::gameOverScreenDelay) {
             estado_ = Estado::Finished;
         }
+
         return;
     }
 
@@ -95,6 +105,7 @@ void Game::tick() {
         if (countdown_ >= 3 * cfg::tickRate) {
             estado_ = Estado::Playing;
         }
+
         return;
     }
 
@@ -216,7 +227,6 @@ void Game::drawBoard(const Board& board, int jugador) {
                 180
             )
         );
-
         window_.draw(frutaActual);
     }
 
