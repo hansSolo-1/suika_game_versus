@@ -3,8 +3,11 @@
 #include "ai/RandomAIController.hpp"
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
+
 #include <string>
 #include <vector>
+
+
 
 Game::Game(bool randomAI)
     : window_(
@@ -12,8 +15,7 @@ Game::Game(bool randomAI)
             static_cast<unsigned int>(cfg::screenWidth),
             static_cast<unsigned int>(cfg::screenHeight)
             }),
-        "Suika Versus",
-        sf::Style::Default
+        "Suika Versus", sf::Style::Default
     ),
     board1_(seed_),
     board2_(seed_) {
@@ -242,6 +244,7 @@ void Game::drawBoard(const Board& board, int jugador) {
 }
 
 void Game::draw() {
+
     window_.clear(sf::Color(25, 25, 35));
 
     drawBoard(board1_, 1);
@@ -284,6 +287,7 @@ void Game::draw() {
                 }
             }
             else if (board1_.isLost()) {
+
                 mensaje = "Gana jugador 2";
             }
             else {
@@ -300,10 +304,13 @@ void Game::draw() {
             sf::Text texto(font_, mensaje, 30);
             texto.setFillColor(sf::Color::White);
             texto.setPosition({
-                20.f,
+                static_cast<float>(window_.getSize().x) / 2.f,
                 static_cast<float>(window_.getSize().y) / 2.f
                 });
+            
+            window_.clear(sf::Color(25, 25, 35));
             window_.draw(texto);
+            
         }
     }
 
@@ -311,11 +318,24 @@ void Game::draw() {
 }
 
 void Game::run() {
+
+    sf::SoundBuffer bufferSoltar("assets/sounds/undertale-sound-effect-intro.mp3");
+    sf::Sound perdiste(bufferSoltar);
     sf::Clock reloj;
     float acumulador = 0.f;
     float DT = cfg::tickDT;
 
+    
+    if (musica.openFromFile("assets/sounds/attack-of-the-killer-queen.mp3"))
+    {
+        musica.setLooping(true);
+        musica.setVolume(30.f);
+        musica.play();
+    }
+
     while (window_.isOpen()) {
+        
+
         while (auto evento = window_.pollEvent()) {
             if (evento->is<sf::Event::Closed>()) {
                 window_.close();
@@ -342,4 +362,7 @@ void Game::run() {
 
         draw();
     }
+    musica.stop();
+    perdiste.setVolume(500.f);
+    perdiste.play();
 }

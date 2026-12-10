@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "game/Board.hpp"
 #include "input/Controller.hpp"
+#include <SFML/Audio.hpp>
 
 class Game {
 private:
@@ -40,7 +41,7 @@ private:
     void drawBoard(const Board& board, int jugador);
     void restart();
     sf::View createView(int jugador);
-
+    sf::Music musica;
 public:
     Game(bool randomAI = false);
     void run();
