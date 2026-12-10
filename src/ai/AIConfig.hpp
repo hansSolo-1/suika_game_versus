@@ -21,9 +21,9 @@ struct AIConfig
 };
 
 constexpr std::array<AIConfig, static_cast<std::size_t>(Difficulty::Count)> difficultyPresets{{
-    {12, 1, 30, cfg::tickRate * 8 / 10, 20},
-    {24, 1, 10, cfg::tickRate * 4 / 10, 5},
-    {40, 2, 0, cfg::tickRate * 15 / 100, 0},
+    {12, 1, 30, cfg::tickRate * 2, 20},
+    {24, 1, 10, cfg::tickRate * 3 / 2, 5},
+    {40, 2, 0, cfg::tickRate * 1, 0},
 }};
 
 constexpr const AIConfig& difficultyFor(Difficulty level){
