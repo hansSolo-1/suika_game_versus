@@ -63,6 +63,7 @@ namespace cfg
     inline constexpr int nearBigTier = 5;
     inline constexpr int planHorizonTicks = 150;
     inline constexpr int contactMarginTicks = 2;
-    inline constexpr int settleTicks = 10;
+    inline constexpr int settleTicksAI = 20;
     inline constexpr int maxPlannerThreads = 4;
+    inline constexpr int maxDepth2Best = 4;
 }
