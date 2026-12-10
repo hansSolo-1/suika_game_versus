@@ -133,8 +133,18 @@ void PhysicsWorld::fruitFruit_(){
         Vec2 normal = normalizeOr(distance, Vec2{1.f, 0.f});
         a.pos -= normal * (shareMass_(massA, massB) * correctionFactor);
         b.pos += normal * (shareMass_(massB, massA) * correctionFactor);
-        a.touched = true;
-        b.touched = true;
+        if(a.touched || b.touched){
+            a.touched = true;
+            b.touched = true;
+        }
+
+        float normalVelocity = dot((b.pos - b.prevPos) - (a.pos - a.prevPos), normal) / dt;
+        if (normalVelocity > cfg::maxSeparation){
+            float excess = normalVelocity - cfg::maxSeparation;
+            float wa = shareMass_(rA * rA, rB * rB), wb = shareMass_(rB * rB, rA * rA);
+            a.prevPos -= normal * (excess * wa * dt);  
+            b.prevPos += normal * (excess * wb * dt);  
+        }
             
         Vec2 cpA = normal * rA;
         Vec2 cpB = normal * -rB;
@@ -189,7 +199,6 @@ void PhysicsWorld::floorWalls_(){
         if(fruit.pos.x < cfg::leftWall + radius){
             fruits_[i].pos.x = cfg::leftWall + radius;
             fruits_[i].prevPos.x = fruits_[i].pos.x;
-            fruits_[i].touched = true;
             float corr = cfg::leftWall + radius - fruit.pos.x;
             float normalImpulse = normalImpulse_(radius, inf, corr);
             float vt = slip_(fruits_[i], cp, dummy, tangent);
@@ -203,7 +212,6 @@ void PhysicsWorld::floorWalls_(){
         if(fruit.pos.x > cfg::rightWall - radius){
             fruits_[i].pos.x = cfg::rightWall - radius;
             fruits_[i].prevPos.x = fruits_[i].pos.x;
-            fruits_[i].touched = true;
             float corr = fruit.pos.x - fruits_[i].pos.x;
             float normalImpulse = normalImpulse_(radius, inf, corr);
             float vt = slip_(fruits_[i], cp, dummy, tangent);
@@ -300,4 +308,8 @@ void PhysicsWorld::insertion_sort_sweep(std::vector<int>& v){
         }
         v[j+1] = index;
     }
+}
+
+int PhysicsWorld::nextId() const {
+    return nextId_;
 }

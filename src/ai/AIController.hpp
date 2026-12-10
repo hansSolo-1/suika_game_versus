@@ -1,0 +1,34 @@
+#pragma once
+#include "input/Controller.hpp"
+#include "game/Board.hpp"
+#include "ai/Planner.hpp"
+#include "ai/Evaluator.hpp"
+#include "core/PlayerInput.hpp"
+#include <future>
+#include <chrono>
+
+class AIController : public Controller
+{
+private:
+    enum class State { Idle, Thinking, Moving, Dropping};
+    State state_ = State::Idle;
+    AIConfig level_;
+    EvaluatorWeights w_;
+    std::mt19937 rng_;
+    Planner p_ = Planner();
+    std::future<float> future_;
+    int fruitPlanId_ = -1;
+    float x_ = 0.f;
+    int reactionCount_ = 0;
+
+    PlayerInput thinking_(const Board& board);
+    PlayerInput move_(const float cursorX);
+    PlayerInput launch_(const Board& board);
+    PlayerInput dropping_(const Board& board);
+public:
+    AIController(const AIConfig& level, const EvaluatorWeights& w, unsigned seed) : level_(level), w_(w), rng_(seed){}
+
+    PlayerInput update(const Board& board) override;
+    void reset();
+};
+

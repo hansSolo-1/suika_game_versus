@@ -1,136 +1,145 @@
-#include <SFML/Graphics.hpp>
-#include <array>
-#include <cstddef>
+#include "game/Game.hpp"
+#include "game/Board.hpp"
+#include "game/Opponent.hpp"
+#include "input/Controller.hpp"
+#include "ai/AIController.hpp"
+#include "ai/RandomAIController.hpp"
 #include <iostream>
-#include <optional>
 #include <string>
 #include <vector>
-#include "core/Config.hpp"
-#include "debug/DebugDraw.hpp"
-#include "debug/Scene.hpp"
-#include "physics/PhysicsWorld.hpp"
 
-// Usage: suika [--scene <name>]      loads assets/scenes/<name>.txt (default: test1)
-// Keys:  P pause/resume · N one tick while paused · R restart the scene · F1 debug drawing on/off
+bool parseMode(const std::string& modo, Opponent& opponent){
+    if(modo == "easy") {opponent = Opponent::Easy; return true;}
+    if(modo == "medium") {opponent = Opponent::Medium; return true;}
+    if(modo == "hard") {opponent = Opponent::Hard; return true;}
+    return false;
+}
 
-int main(int argc, char* argv[])
-{
-    // --- Scene name from the command line ---
-    std::string sceneName = "test1";
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
-        if (arg == "--scene" && i + 1 < argc) sceneName = argv[++i];
+std::unique_ptr<Controller> makeController_(Opponent op, unsigned int seed){
+    switch (op)
+    {
+    case Opponent::Easy:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Easy), EvaluatorWeights{}, seed + 2);
+    case Opponent::Medium:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Medium), EvaluatorWeights{}, seed + 2);
+    case Opponent::Hard:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Hard), EvaluatorWeights{}, seed + 2);
+    default:
+        return nullptr;
     }
-    const std::string scenePath = "assets/scenes/" + sceneName + ".txt";
+}
 
-    // --- Load the scene once, before the loop ---
-    debug::Scene scene;
-    std::vector<std::string> errors;
-    if (!debug::loadScene(scenePath, scene, errors)) {
-        for (const std::string& e : errors) std::cerr << e << '\n';
-        std::cerr << "Scene not loaded: fix the lines above.\n";
+void selfplay(int partidas, Opponent p1, Opponent p2) {
+    const int maxTicks = 10 * 60 * cfg::tickRate;
+
+    int wins1 = 0;
+    int wins2 = 0;
+    int empates = 0;
+    long long totalTicks = 0;
+    long long totalDrops1 = 0;
+    long long totalDrops2 = 0;
+
+    for (int i = 0; i < partidas; i++) {
+        unsigned int seed = 12345 + i;
+
+        Board board1(seed);
+        Board board2(seed);
+
+        std::unique_ptr<Controller> ai1 = makeController_(p1, seed + 1);
+        std::unique_ptr<Controller> ai2 = makeController_(p2, seed + 2);
+
+        int ticks = 0;
+
+        while (!board1.isLost() && !board2.isLost() && ticks < maxTicks) {
+            PlayerInput input1 = ai1->update(board1);
+            PlayerInput input2 = ai2->update(board2);
+
+            board1.update(input1);
+            board2.update(input2);
+
+            std::vector<int> basura1 = board1.takeOutgoingGarbage();
+            std::vector<int> basura2 = board2.takeOutgoingGarbage();
+
+            for (int tier : basura1) {
+                board2.receiveGarbage(tier);
+            }
+
+            for (int tier : basura2) {
+                board1.receiveGarbage(tier);
+            }
+
+            ticks++;
+        }
+
+        int drops1 = board1.heldFruitId() - 1;
+        int drops2 = board2.heldFruitId() - 1;
+
+        std::string resultado;
+        if (!board1.isLost() && !board2.isLost()) {
+            empates++;
+            resultado = "empate (tope de ticks)";
+        }
+        else if (board1.isLost() && board2.isLost()) {
+            if (board1.score() > board2.score())      { wins1++;   resultado = "gana P1 (puntos)"; }
+            else if (board2.score() > board1.score()) { wins2++;   resultado = "gana P2 (puntos)"; }
+            else                                      { empates++; resultado = "empate"; }
+        }
+        else if (board2.isLost()) {
+            wins1++;
+            resultado = "gana P1";
+        }
+        else {
+            wins2++;
+            resultado = "gana P2";
+        }
+
+        totalTicks += ticks;
+        totalDrops1 += drops1;
+        totalDrops2 += drops2;
+
+        std::cout << "Partida " << i + 1 << ": " << resultado<< " | ticks " << ticks
+                << " | puntos " << board1.score() << " - " << board2.score()
+                << " | caidas " << drops1 << " - " << drops2 << "\n";
+    }
+
+    std::cout << std::fixed << std::setprecision(1)<< "\nResumen (" << partidas << " partidas): P1 " << wins1
+            << " | P2 " << wins2 << " | empates " << empates << "\n"
+            << "Ticks promedio por partida: " << double(totalTicks) / partidas << "\n"
+            << "Ticks por caida: P1 " << (totalDrops1 > 0 ? double(totalTicks) / totalDrops1 : 0.0)
+            << " | P2 " << (totalDrops2 > 0 ? double(totalTicks) / totalDrops2 : 0.0) << "\n";
+}
+
+int main(int argc, char* argv[]) {
+    Opponent opponent = Opponent::Human;
+
+    if (argc >= 3 && argc <= 5) {
+        std::string opcion = argv[1];
+
+        if (opcion == "--ai") {
+            std::string modo = argv[2];
+            parseMode(modo, opponent);
+        }
+        else if (opcion == "--selfplay") {
+            int games = std::stoi(argv[2]);
+            Opponent a = Opponent::Medium, b = Opponent::Medium;
+            if(parseMode(argv[3], a)) std::cout<<std::endl<<"WRONG MODE: HUMAN"<<std::endl;
+            if(parseMode(argv[4], b)) std::cout<<std::endl<<"WRONG MODE: HUMAN"<<std::endl;
+
+            selfplay(games, a, b);
+            return 0;
+        }
+        else {
+            std::cout << "Opcion no reconocida\n";
+            return 1;
+        }
+    }
+    else if (argc != 1) {
+        std::cout << "Argumentos incorrectos\n";
         return 1;
     }
-    debug::ScenePlayer player(scene);
-    PhysicsWorld world;
 
-    // --- Step 0.6: window ---
-    sf::RenderWindow window(sf::VideoMode({1280u, 720u}), "Suika Versus");
-    window.setFramerateLimit(60);
+    Game juego(opponent);
+    juego.run();
 
-    // --- Step 0.7: font with fallback ---
-    const std::array<std::string, 2> fontPaths = {
-        "assets/fonts/font.ttf",
-        "C:/Windows/Fonts/arial.ttf"
-    };
-    sf::Font font;
-    std::string loadedPath;
-    for (const auto& path : fontPaths) {
-        if (font.openFromFile(path)) {
-            loadedPath = path;
-            break;
-        }
-    }
-    if (loadedPath.empty()) {
-        std::cerr << "No font found\n";
-        return 1;
-    }
-
-    sf::Text info(font, "", 22);   // SFML 3: sf::Text needs the font in the constructor
-    info.setFillColor(sf::Color::White);
-    info.setPosition({20.f, 20.f});
-
-    // --- Debug drawing: one board in the middle (640 x 720 px keeps the 560:630 board-view ratio) ---
-    const sf::View boardView  = debug::boardView(sf::FloatRect({0.25f, 0.f}, {0.5f, 1.f}));
-    const sf::View screenView = window.getDefaultView();
-    bool showDebug = true;
-
-    // --- Fixed-tick loop state ---
-    sf::Clock   clock;
-    float       accumulator = 0.f;   // real seconds not yet turned into ticks
-    bool        paused      = false;
-    float       timeScale  = 1.f;
-    std::size_t mergeTotal  = 0;
-    float slowMotion[4] = {1.f, 0.5f, 0.25f, 0.1f};
-    int slMCount = 0;
-
-    auto runTick = [&]() {
-        player.tick(world);
-        mergeTotal += world.mergeEvents().size();
-        world.clearEvents();          // the caller reads and clears the events every tick
-    };
-
-    auto restart = [&]() {
-        world.clear();
-        player.reset();
-        accumulator = 0.f;
-        mergeTotal  = 0;
-    };
-
-    while (window.isOpen()) {
-        // SFML 3: events are std::optional<sf::Event>, queried by type
-        while (const std::optional event = window.pollEvent()) {
-            if (event->is<sf::Event::Closed>()) {
-                window.close();
-            } else if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-                if (key->scancode == sf::Keyboard::Scan::P) paused = !paused;
-                else if (key->scancode == sf::Keyboard::Scan::S) timeScale = slowMotion[++slMCount % 4];
-                else if (key->scancode == sf::Keyboard::Scan::N && paused) runTick();
-                else if (key->scancode == sf::Keyboard::Scan::R) restart();
-                else if (key->scancode == sf::Keyboard::Scan::F1) showDebug = !showDebug;
-            }
-        }
-
-        // Real time only decides HOW MANY ticks run; every tick is exactly cfg::tickDT.
-        const float frameSeconds = clock.restart().asSeconds();
-        if (!paused) {
-            accumulator += (frameSeconds * timeScale);
-            int ticksThisFrame = 0;
-            while (accumulator >= cfg::tickDT && ticksThisFrame < cfg::maxTicksPerFrame) {
-                runTick();
-                accumulator -= cfg::tickDT;
-                ++ticksThisFrame;
-            }
-            if (ticksThisFrame == cfg::maxTicksPerFrame) accumulator = 0.f;   // drop backlog after a slow frame
-        }
-
-        info.setString("Scene: " + scenePath
-                        + "\nTick: " + std::to_string(player.currentTick())
-                        + (scene.endTick >= 0 ? " / " + std::to_string(scene.endTick) : std::string())
-                        + " Speed x" + std::to_string(timeScale)
-                        + "\nFruits: " + std::to_string(world.fruits().size())
-                        + "\nMerges: " + std::to_string(mergeTotal)
-                        + (paused ? "\nPAUSED (N = one tick)" : "")
-                        + (player.finished() ? "\nFIN (R = restart)" : ""));
-
-        window.clear(sf::Color(30, 30, 40));
-        if (showDebug) {
-            window.setView(boardView);
-            debug::drawWorld(window, world, &font);
-            window.setView(screenView);
-        }
-        window.draw(info);
-        window.display();
-    }
     return 0;
 }
