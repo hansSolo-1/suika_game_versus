@@ -32,6 +32,7 @@ public:
 
     bool isLost() const { return lost_; }
     const std::vector<Fruit>& fruits() const { return world_.fruits(); }
+    int nextWorldId() const { return world_.nextId(); }
     float cursorX() const { return cursorX_; }
     int heldTier() const { return heldTier_; }
     int nextTier() const { return nextTier_; }

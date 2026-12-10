@@ -1,26 +1,58 @@
 #include "game/Game.hpp"
 #include "game/Board.hpp"
+#include "game/Opponent.hpp"
+#include "input/Controller.hpp"
+#include "ai/AIController.hpp"
 #include "ai/RandomAIController.hpp"
-#include "core/Config.hpp"
-#include <SFML/Graphics.hpp>
-#include <SFML/Audio.hpp>
 #include <iostream>
 #include <string>
 #include <vector>
 
-void selfplay(int partidas) {
+bool parseMode(const std::string& modo, Opponent& opponent){
+    if(modo == "easy") {opponent = Opponent::Easy; return true;}
+    if(modo == "medium") {opponent = Opponent::Medium; return true;}
+    if(modo == "hard") {opponent = Opponent::Hard; return true;}
+    return false;
+}
+
+std::unique_ptr<Controller> makeController_(Opponent op, unsigned int seed){
+    switch (op)
+    {
+    case Opponent::Easy:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Easy), EvaluatorWeights{}, seed + 2);
+    case Opponent::Medium:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Medium), EvaluatorWeights{}, seed + 2);
+    case Opponent::Hard:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Hard), EvaluatorWeights{}, seed + 2);
+    default:
+        return nullptr;
+    }
+}
+
+void selfplay(int partidas, Opponent p1, Opponent p2) {
+    const int maxTicks = 10 * 60 * cfg::tickRate;
+
+    int wins1 = 0;
+    int wins2 = 0;
+    int empates = 0;
+    long long totalTicks = 0;
+    long long totalDrops1 = 0;
+    long long totalDrops2 = 0;
+
     for (int i = 0; i < partidas; i++) {
         unsigned int seed = 12345 + i;
 
         Board board1(seed);
         Board board2(seed);
 
-        RandomAIController ai1(seed + 1);
-        RandomAIController ai2(seed + 2);
+        std::unique_ptr<Controller> ai1 = makeController_(p1, seed + 1);
+        std::unique_ptr<Controller> ai2 = makeController_(p2, seed + 2);
 
-        while (!board1.isLost() && !board2.isLost()) {
-            PlayerInput input1 = ai1.update(board1);
-            PlayerInput input2 = ai2.update(board2);
+        int ticks = 0;
+
+        while (!board1.isLost() && !board2.isLost() && ticks < maxTicks) {
+            PlayerInput input1 = ai1->update(board1);
+            PlayerInput input2 = ai2->update(board2);
 
             board1.update(input1);
             board2.update(input2);
@@ -35,151 +67,65 @@ void selfplay(int partidas) {
             for (int tier : basura2) {
                 board1.receiveGarbage(tier);
             }
+
+            ticks++;
         }
 
-        std::cout << "Partida " << i + 1 << " terminada\n";
-    }
-}
+        int drops1 = board1.heldFruitId() - 1;
+        int drops2 = board2.heldFruitId() - 1;
 
-// ---------------------------------------------------------------- MENU DE INICIO
-
-enum class OpcionMenu { IAvsJugador, UnoVsUno, Salir };
-
-// Escribe un texto centrado horizontalmente en la ventana.
-void escribir(sf::RenderWindow& ventana, const sf::Font& fuente, const std::string& mensaje,
-              float y, unsigned int tamano, sf::Color color) {
-    sf::Text texto(fuente, mensaje, tamano);
-    texto.setFillColor(color);
-
-    sf::FloatRect caja = texto.getLocalBounds();
-    texto.setOrigin({ caja.size.x / 2.f, 0.f });
-    texto.setPosition({ cfg::screenWidth / 2.f, y });
-
-    ventana.draw(texto);
-}
-
-// Dibuja un boton (rectangulo) centrado; resaltado si es el elegido.
-void dibujarBoton(sf::RenderWindow& ventana, float y, bool elegido) {
-    sf::RectangleShape boton({ 500.f, 70.f });
-    boton.setOrigin({ 250.f, 0.f });
-    boton.setPosition({ cfg::screenWidth / 2.f, y });
-
-    if (elegido) {
-        boton.setFillColor(sf::Color(70, 110, 190));
-        boton.setOutlineColor(sf::Color::White);
-        boton.setOutlineThickness(3.f);
-    }
-    else {
-        boton.setFillColor(sf::Color(55, 55, 70));
-    }
-
-    ventana.draw(boton);
-}
-
-// Muestra el menu y devuelve lo que eligio el jugador.
-OpcionMenu mostrarMenu() {
-
-    sf::RenderWindow ventana(
-        sf::VideoMode({
-            static_cast<unsigned int>(cfg::screenWidth),
-            static_cast<unsigned int>(cfg::screenHeight)
-            }),
-        "Suika Versus"
-    );
-    ventana.setFramerateLimit(cfg::frameLimit);
-
-    sf::Font fuente;
-    bool hayFuente = fuente.openFromFile("assets/fonts/font.ttf");
-    if (!hayFuente) {
-        hayFuente = fuente.openFromFile("C:/Windows/Fonts/arial.ttf");
-    }
-    if (!hayFuente) {
-        std::cout << "No se pudo cargar la fuente: el menu no tendra texto (usa 1 o 2)\n";
-    }
-
-    int seleccion = 0;   // 0 = IA vs jugador, 1 = 1 vs 1
-
-    while (ventana.isOpen()) {
-        while (auto evento = ventana.pollEvent()) {
-            if (evento->is<sf::Event::Closed>()) {
-                return OpcionMenu::Salir;
-            }
-
-            const auto* tecla = evento->getIf<sf::Event::KeyPressed>();
-            if (tecla == nullptr) {
-                continue;
-            }
-
-            if (tecla->code == sf::Keyboard::Key::Up) {
-                seleccion = 0;
-            }
-            else if (tecla->code == sf::Keyboard::Key::Down) {
-                seleccion = 1;
-            }
-            else if (tecla->code == sf::Keyboard::Key::Num1) {
-                return OpcionMenu::IAvsJugador;
-            }
-            else if (tecla->code == sf::Keyboard::Key::Num2) {
-                return OpcionMenu::UnoVsUno;
-            }
-            else if (tecla->code == sf::Keyboard::Key::Enter) {
-                return seleccion == 0 ? OpcionMenu::IAvsJugador : OpcionMenu::UnoVsUno;
-            }
-            else if (tecla->code == sf::Keyboard::Key::Escape) {
-                return OpcionMenu::Salir;
-            }
+        std::string resultado;
+        if (!board1.isLost() && !board2.isLost()) {
+            empates++;
+            resultado = "empate (tope de ticks)";
+        }
+        else if (board1.isLost() && board2.isLost()) {
+            if (board1.score() > board2.score())      { wins1++;   resultado = "gana P1 (puntos)"; }
+            else if (board2.score() > board1.score()) { wins2++;   resultado = "gana P2 (puntos)"; }
+            else                                      { empates++; resultado = "empate"; }
+        }
+        else if (board2.isLost()) {
+            wins1++;
+            resultado = "gana P1";
+        }
+        else {
+            wins2++;
+            resultado = "gana P2";
         }
 
-        ventana.clear(sf::Color(35, 35, 45));
+        totalTicks += ticks;
+        totalDrops1 += drops1;
+        totalDrops2 += drops2;
 
-        dibujarBoton(ventana, 280.f, seleccion == 0);
-        dibujarBoton(ventana, 380.f, seleccion == 1);
-
-        if (hayFuente) {
-            escribir(ventana, fuente, "SUIKA VERSUS", 120.f, 64, sf::Color::White);
-            escribir(ventana, fuente, "1 - Jugador vs IA", 295.f, 32, sf::Color::White);
-            escribir(ventana, fuente, "2 - 1 vs 1", 395.f, 32, sf::Color::White);
-            escribir(ventana, fuente, "Flechas arriba/abajo + Enter, o pulsa 1 / 2", 520.f, 22, sf::Color(180, 180, 190));
-            escribir(ventana, fuente, "Jugador 1: A D S      Jugador 2: Flechas izq/der/abajo", 560.f, 22, sf::Color(180, 180, 190));
-            escribir(ventana, fuente, "Esc: salir", 640.f, 20, sf::Color(130, 130, 140));
-        }
-
-        ventana.display();
+        std::cout << "Partida " << i + 1 << ": " << resultado<< " | ticks " << ticks
+                << " | puntos " << board1.score() << " - " << board2.score()
+                << " | caidas " << drops1 << " - " << drops2 << "\n";
     }
 
-    return OpcionMenu::Salir;
+    std::cout << std::fixed << std::setprecision(1)<< "\nResumen (" << partidas << " partidas): P1 " << wins1
+            << " | P2 " << wins2 << " | empates " << empates << "\n"
+            << "Ticks promedio por partida: " << double(totalTicks) / partidas << "\n"
+            << "Ticks por caida: P1 " << (totalDrops1 > 0 ? double(totalTicks) / totalDrops1 : 0.0)
+            << " | P2 " << (totalDrops2 > 0 ? double(totalTicks) / totalDrops2 : 0.0) << "\n";
 }
 
-int main(int argc, char* argv[])
-{
-    bool randomAI = false;
+int main(int argc, char* argv[]) {
+    Opponent opponent = Opponent::Human;
 
-    
-    if (argc == 3) {
+    if (argc >= 3 && argc <= 5) {
         std::string opcion = argv[1];
-        std::string modo = argv[2];
 
-        if (opcion == "--ai" && modo == "random") {
-            randomAI = true;
+        if (opcion == "--ai") {
+            std::string modo = argv[2];
+            parseMode(modo, opponent);
         }
         else if (opcion == "--selfplay") {
-            int partidas = 0;
+            int games = std::stoi(argv[2]);
+            Opponent a = Opponent::Medium, b = Opponent::Medium;
+            if(parseMode(argv[3], a)) std::cout<<std::endl<<"WRONG MODE: HUMAN"<<std::endl;
+            if(parseMode(argv[4], b)) std::cout<<std::endl<<"WRONG MODE: HUMAN"<<std::endl;
 
-            try {
-                size_t caracteres = 0;
-                partidas = std::stoi(modo, &caracteres);
-
-                if (caracteres != modo.size() || partidas <= 0) {
-                    std::cout << "Cantidad de partidas no valida\n";
-                    return 1;
-                }
-            }
-            catch (...) {
-                std::cout << "Cantidad de partidas no valida\n";
-                return 1;
-            }
-
-            selfplay(partidas);
+            selfplay(games, a, b);
             return 0;
         }
         else {
@@ -191,18 +137,8 @@ int main(int argc, char* argv[])
         std::cout << "Argumentos incorrectos\n";
         return 1;
     }
-    else {
-        // Sin argumentos: se muestra el menu de inicio.
-        OpcionMenu opcion = mostrarMenu();
 
-        if (opcion == OpcionMenu::Salir) {
-            return 0;
-        }
-
-        randomAI = (opcion == OpcionMenu::IAvsJugador);
-    }
-
-    Game juego(randomAI);
+    Game juego(opponent);
     juego.run();
 
     return 0;

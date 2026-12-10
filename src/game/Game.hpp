@@ -5,6 +5,7 @@
 #include "game/Board.hpp"
 #include "input/Controller.hpp"
 #include <SFML/Audio.hpp>
+#include "game/Opponent.hpp"
 
 class Game {
 private:
@@ -41,8 +42,10 @@ private:
     void drawBoard(const Board& board, int jugador);
     void restart();
     sf::View createView(int jugador);
+    std::unique_ptr<Controller> makeController_(Opponent op);
     sf::Music musica;
+
 public:
-    Game(bool randomAI = false);
+    Game(Opponent op = Opponent::Human);
     void run();
 };

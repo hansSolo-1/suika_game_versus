@@ -3,12 +3,12 @@
 #include "physics/FruitTypes.hpp"
 
 namespace {
-    float clampCursor(float x) {
-        if (x < cfg::minCursor) {
-            x = cfg::minCursor;
+    float clampCursor(float x, int tier) {
+        if (x < cfg::leftWall + fruitTypes[tier].radius) {
+            x = cfg::leftWall + fruitTypes[tier].radius + 1;
         }
-        if (x > cfg::maxCursor) {
-            x = cfg::maxCursor;
+        if (x > cfg::rightWall - fruitTypes[tier].radius) {
+            x = cfg::rightWall - fruitTypes[tier].radius - 1;
         }
         return x;
     }
@@ -33,7 +33,7 @@ void Board::update(const PlayerInput& input) {
     }
 
     cursorX_ += input.move * cfg::cursorSpeed;
-    cursorX_ = clampCursor(cursorX_);
+    cursorX_ = clampCursor(cursorX_, heldTier_);
 
     if (dropCooldown_ > 0) {
         dropCooldown_--;
@@ -51,8 +51,7 @@ void Board::update(const PlayerInput& input) {
     }
 
     for (int tier : incomingGarbage_) {
-        std::uniform_real_distribution<float> posicion(cfg::minCursor, cfg::maxCursor);
-        float x = posicion(garbageRng_);
+        float x = cfg::leftWall + fruitTypes[tier].radius + garbageRng_() % static_cast<int>(cfg::rightWall - fruitTypes[tier].radius - cfg::leftWall - fruitTypes[tier].radius);
         world_.addFruit(tier, { x, cfg::dropY }, { x, cfg::dropY });
         settledTicks_ = 0;
     }
@@ -143,7 +142,7 @@ void Board::forceDrop(float x) {
         return;
     }
 
-    cursorX_ = clampCursor(x);
+    cursorX_ = clampCursor(x, heldTier_);
     world_.addFruit(heldTier_, { cursorX_, cfg::dropY }, { cursorX_, cfg::dropY });
 
     heldTier_ = nextTier_;
@@ -168,6 +167,10 @@ int Board::insertFallingFruit(int tier, Vec2 pos, Vec2 prevPos, int age) {
     }
 
     int id = world_.addFruit(tier, pos, prevPos, false, age);
+    heldTier_ = nextTier_;
+    nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
+    heldCount_++;
+    dropCooldown_ = cfg::dropCooldown;
     settledTicks_ = 0;
     return id;
 }

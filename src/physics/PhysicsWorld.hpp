@@ -47,4 +47,5 @@ public:
     const std::vector<MergeEvent>& mergeEvents() const;
     void clearEvents();
     void clear();
+    int nextId() const;
 };

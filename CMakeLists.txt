@@ -43,6 +43,7 @@ set(GAME_SRC
     src/input/KeyboardController.cpp
     # src/render/BoardRenderer.cpp
     src/ai/RandomAIController.cpp
+    src/ai/AIController.cpp
     src/ai/Evaluator.cpp
     src/ai/Planner.cpp
 )

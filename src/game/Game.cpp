@@ -1,21 +1,22 @@
 #include "game/Game.hpp"
 #include "input/KeyboardController.hpp"
 #include "ai/RandomAIController.hpp"
+#include "ai/AIController.hpp"
+#include "ai/AIConfig.hpp"
+#include "ai/Evaluator.hpp"
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
-
 #include <string>
 #include <vector>
 
-
-
-Game::Game(bool randomAI)
+Game::Game(Opponent op)
     : window_(
         sf::VideoMode({
             static_cast<unsigned int>(cfg::screenWidth),
             static_cast<unsigned int>(cfg::screenHeight)
             }),
-        "Suika Versus", sf::Style::Default
+        "Suika Versus",
+        sf::Style::Default
     ),
     board1_(seed_),
     board2_(seed_) {
@@ -30,11 +31,22 @@ Game::Game(bool randomAI)
 
     ctrl1_ = std::make_unique<KeyboardController>(window_, true);
 
-    if (randomAI) {
-        ctrl2_ = std::make_unique<RandomAIController>(seed_ + 1);
-    }
-    else {
-        ctrl2_ = std::make_unique<KeyboardController>(window_, false);
+    ctrl2_ = makeController_(op);
+}
+
+std::unique_ptr<Controller> Game::makeController_(Opponent op){
+    switch (op)
+    {
+    case Opponent::Human:
+        return std::make_unique<KeyboardController>(window_, false);
+    case Opponent::Easy:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Easy), EvaluatorWeights{}, seed_ + 2);
+    case Opponent::Medium:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Medium), EvaluatorWeights{}, seed_ + 2);
+    case Opponent::Hard:
+        return std::make_unique<AIController>(difficultyFor(Difficulty::Hard), EvaluatorWeights{}, seed_ + 2);
+    default:
+        break;
     }
 }
 
@@ -244,7 +256,6 @@ void Game::drawBoard(const Board& board, int jugador) {
 }
 
 void Game::draw() {
-
     window_.clear(sf::Color(25, 25, 35));
 
     drawBoard(board1_, 1);
@@ -287,7 +298,6 @@ void Game::draw() {
                 }
             }
             else if (board1_.isLost()) {
-
                 mensaje = "Gana jugador 2";
             }
             else {
@@ -304,13 +314,10 @@ void Game::draw() {
             sf::Text texto(font_, mensaje, 30);
             texto.setFillColor(sf::Color::White);
             texto.setPosition({
-                static_cast<float>(window_.getSize().x) / 2.f,
+                20.f,
                 static_cast<float>(window_.getSize().y) / 2.f
                 });
-            
-            window_.clear(sf::Color(25, 25, 35));
             window_.draw(texto);
-            
         }
     }
 
@@ -321,6 +328,7 @@ void Game::run() {
 
     sf::SoundBuffer bufferSoltar("assets/sounds/undertale-sound-effect-intro.mp3");
     sf::Sound perdiste(bufferSoltar);
+    
     sf::Clock reloj;
     float acumulador = 0.f;
     float DT = cfg::tickDT;
@@ -333,9 +341,8 @@ void Game::run() {
         musica.play();
     }
 
-    while (window_.isOpen()) {
-        
-
+    while (window_.isOpen())
+    {
         while (auto evento = window_.pollEvent()) {
             if (evento->is<sf::Event::Closed>()) {
                 window_.close();
