@@ -4,7 +4,8 @@
 
 #include "core/Config.hpp"
 
-enum class Difficulty : std::size_t {
+enum class Difficulty : std::size_t
+{
     Easy,
     Medium,
     Hard,
@@ -26,6 +27,7 @@ constexpr std::array<AIConfig, static_cast<std::size_t>(Difficulty::Count)> diff
     {40, 2, 0, cfg::tickRate * 15 / 100, 0},
 }};
 
-constexpr const AIConfig& difficultyFor(Difficulty level){
+constexpr const AIConfig& difficultyFor(Difficulty level)
+{
     return difficultyPresets[static_cast<std::size_t>(level)];
 }
