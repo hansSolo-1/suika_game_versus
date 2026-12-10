@@ -1,14 +1,11 @@
 #pragma once
-
 #include <SFML/Graphics.hpp>
 #include <memory>
 #include <cstdint>
-
 #include "game/Board.hpp"
 #include "input/Controller.hpp"
 
-class Game
-{
+class Game {
 private:
     sf::RenderWindow window_;
     sf::Font font_;
@@ -21,16 +18,18 @@ private:
     std::unique_ptr<Controller> ctrl1_;
     std::unique_ptr<Controller> ctrl2_;
 
-    enum class Estado
-    {
+    enum class Estado {
         Countdown,
         Playing,
+        Finishing,
         Finished
     };
 
     Estado estado_ = Estado::Countdown;
 
     int countdown_ = 0;
+    int finishTimer_ = 0;
+
     bool paused_ = false;
     bool escapeAnterior_ = false;
     bool rAnterior_ = false;
@@ -40,10 +39,9 @@ private:
     void draw();
     void drawBoard(const Board& board, int jugador);
     void restart();
-
     sf::View createView(int jugador);
 
 public:
-    Game();
+    Game(bool randomAI = false);
     void run();
 };

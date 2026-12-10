@@ -2,48 +2,24 @@
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
 
-namespace
-{
-    float radiusOf(int tier)
-    {
-        if (tier < 0 || tier >= numTiers)
-        {
-            return fruitTypes[0].radius;
+namespace {
+    float clampCursor(float x) {
+        if (x < cfg::minCursor) {
+            x = cfg::minCursor;
         }
-
-        return fruitTypes[tier].radius;
-    }
-
-    float clampCursor(float x, int tier)
-    {
-        float radio = radiusOf(tier);
-
-        float minimo = cfg::leftWall + radio;
-        float maximo = cfg::rightWall - radio;
-
-        if (x < minimo)
-        {
-            x = minimo;
+        if (x > cfg::maxCursor) {
+            x = cfg::maxCursor;
         }
-
-        if (x > maximo)
-        {
-            x = maximo;
-        }
-
         return x;
     }
 }
 
 Board::Board(std::uint32_t seed)
-    : rng_(seed)
-{
+    : rng_(seed), garbageRng_(seed ^ 0x9E3779B9u) {
     cursorX_ = cfg::boxWidth / 2.f;
-
     heldTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
     nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
-
-    heldId_ = 0;
+    heldCount_ = 1;
     score_ = 0;
     dropCooldown_ = 0;
     gameOverTimer_ = 0;
@@ -51,168 +27,166 @@ Board::Board(std::uint32_t seed)
     lost_ = false;
 }
 
-void Board::update(const PlayerInput& input)
-{
-    if (lost_)
-    {
+void Board::update(const PlayerInput& input) {
+    if (lost_) {
         return;
     }
 
     cursorX_ += input.move * cfg::cursorSpeed;
+    cursorX_ = clampCursor(cursorX_);
 
-    cursorX_ = clampCursor(cursorX_, heldTier_);
-
-    if (dropCooldown_ > 0)
-    {
+    if (dropCooldown_ > 0) {
         dropCooldown_--;
     }
 
-    if (input.drop && dropCooldown_ == 0)
-    {
-        float radio = radiusOf(heldTier_);
-
-        heldId_ = world_.addFruit(
-            heldTier_,
-            { cursorX_, cfg::dropY + radio }
-        );
-
-        heldTier_ = nextTier_;
-
-        nextTier_ = static_cast<int>(
-            rng_() % cfg::spawnableTiers
-            );
-
-        dropCooldown_ = cfg::dropCooldown;
-
-        cursorX_ = clampCursor(cursorX_, heldTier_);
-
-        settledTicks_ = 0;
-    }
-
-    world_.step();
-
-    for (const MergeEvent& evento : world_.mergeEvents())
-    {
-        if (evento.createdTier >= 0 &&
-            evento.createdTier < numTiers)
-        {
-            score_ += fruitTypes[evento.createdTier].points;
+    previousPositions_.clear();
+    for (Fruit fruta : world_.fruits()) {
+        if (fruta.alive) {
+            previousPositions_.push_back({ fruta.id, fruta.pos });
         }
     }
 
+    if (input.drop && dropCooldown_ == 0) {
+        forceDrop(cursorX_);
+    }
+
+    for (int tier : incomingGarbage_) {
+        std::uniform_real_distribution<float> posicion(cfg::minCursor, cfg::maxCursor);
+        float x = posicion(garbageRng_);
+        world_.addFruit(tier, { x, cfg::dropY }, { x, cfg::dropY });
+        settledTicks_ = 0;
+    }
+    incomingGarbage_.clear();
+
+    world_.step();
+
+    for (MergeEvent evento : world_.mergeEvents()) {
+        int tier = evento.createdTier - 1;
+
+        if (tier >= 0 && tier < numTiers) {
+            score_ += fruitTypes[tier].points;
+        }
+
+        if (evento.createdTier >= 4 && evento.createdTier <= numTiers) {
+            int basura = evento.createdTier - 4;
+            outgoingGarbage_.push_back(basura);
+        }
+    }
     world_.clearEvents();
 
     bool peligro = false;
     bool quieto = true;
+    int cantidadActual = 0;
 
-    for (const Fruit& fruta : world_.fruits())
-    {
-        if (!fruta.alive)
-        {
+    for (Fruit fruta : world_.fruits()) {
+        if (!fruta.alive) {
             continue;
         }
 
-        if (fruta.age > cfg::minFruitAgeForGameOver)
-        {
-            float parteSuperior =
-                fruta.pos.y - radiusOf(fruta.tier);
+        cantidadActual++;
 
-            if (parteSuperior < cfg::dangerLineY)
-            {
+        if (fruta.touched) {
+            float parteSuperior = fruta.pos.y - fruta.currentRadius;
+            if (parteSuperior < cfg::dangerLineY) {
                 peligro = true;
             }
         }
 
-        float diferenciaX =
-            fruta.pos.x - fruta.prevPos.x;
+        bool encontrada = false;
 
-        float diferenciaY =
-            fruta.pos.y - fruta.prevPos.y;
+        for (auto anterior : previousPositions_) {
+            if (anterior.first == fruta.id) {
+                encontrada = true;
 
-        float movimiento =
-            diferenciaX * diferenciaX +
-            diferenciaY * diferenciaY;
+                float diferenciaX = fruta.pos.x - anterior.second.x;
+                float diferenciaY = fruta.pos.y - anterior.second.y;
+                float movimiento = diferenciaX * diferenciaX + diferenciaY * diferenciaY;
+                float limite = cfg::settleEpsilon * cfg::settleEpsilon;
 
-        float limite =
-            cfg::settleEpsilon * cfg::settleEpsilon;
+                if (movimiento > limite) {
+                    quieto = false;
+                }
+                break;
+            }
+        }
 
-        if (movimiento > limite)
-        {
+        if (!encontrada) {
             quieto = false;
         }
     }
 
-    if (peligro)
-    {
+    if (previousPositions_.size() != static_cast<std::size_t>(cantidadActual)) {
+        quieto = false;
+    }
+
+    if (peligro) {
         gameOverTimer_++;
     }
-    else
-    {
+    else {
         gameOverTimer_ = 0;
     }
 
-    if (gameOverTimer_ >= cfg::gameOverDelay)
-    {
+    if (peligro && gameOverTimer_ >= cfg::gameOverDelay) {
         lost_ = true;
     }
 
-    if (quieto)
-    {
+    if (quieto) {
         settledTicks_++;
     }
-    else
-    {
+    else {
         settledTicks_ = 0;
-    }
-
-    if (settledTicks_ > cfg::settleTicks)
-    {
-        settledTicks_ = cfg::settleTicks;
     }
 }
 
-void Board::forceDrop(float x)
-{
-    if (lost_)
-    {
+void Board::forceDrop(float x) {
+    if (lost_) {
         return;
     }
 
-    cursorX_ = clampCursor(x, heldTier_);
-
-    float radio = radiusOf(heldTier_);
-
-    heldId_ = world_.addFruit(
-        heldTier_,
-        { cursorX_, cfg::dropY + radio }
-    );
+    cursorX_ = clampCursor(x);
+    world_.addFruit(heldTier_, { cursorX_, cfg::dropY }, { cursorX_, cfg::dropY });
 
     heldTier_ = nextTier_;
-
-    nextTier_ = static_cast<int>(
-        rng_() % cfg::spawnableTiers
-        );
-
-    cursorX_ = clampCursor(cursorX_, heldTier_);
-
+    nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
+    heldCount_++;
     dropCooldown_ = cfg::dropCooldown;
-
     settledTicks_ = 0;
 }
 
-void Board::stepHeadless()
-{
+void Board::stepHeadless() {
     PlayerInput input = { 0, false };
-
     update(input);
 }
 
-const bool Board::isSettled()
-{
-    return settledTicks_ >= cfg::settleTicks;
+bool Board::isSettled(int ticks) const {
+    return settledTicks_ >= ticks;
 }
 
-int Board::heldFruitId()
-{
-    return heldId_;
+int Board::insertFallingFruit(int tier, Vec2 pos, Vec2 prevPos, int age) {
+    if (tier < 0 || tier >= numTiers) {
+        return -1;
+    }
+
+    int id = world_.addFruit(tier, pos, prevPos, false, age);
+    settledTicks_ = 0;
+    return id;
+}
+
+std::vector<int> Board::takeOutgoingGarbage() {
+    std::vector<int> basura = outgoingGarbage_;
+    outgoingGarbage_.clear();
+    return basura;
+}
+
+void Board::receiveGarbage(int tier) {
+    if (lost_) {
+        return;
+    }
+
+    if (tier < 0 || tier >= numTiers) {
+        return;
+    }
+
+    incomingGarbage_.push_back(tier);
+    settledTicks_ = 0;
 }
