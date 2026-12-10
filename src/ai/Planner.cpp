@@ -11,6 +11,7 @@
 #include <chrono>
 
 float Planner::plan(const Board& board, const AIConfig& level, const EvaluatorWeights& w) const{
+    int tikcs = cfg::planHorizonTicks;
     std::vector<float> xs = candidates_(board, level.candidates);
     std::vector<double> results(xs.size());
     std::vector<std::future<void>> works;
@@ -19,11 +20,11 @@ float Planner::plan(const Board& board, const AIConfig& level, const EvaluatorWe
     Board copy = board;
     std::vector<Board> boardsTick;
     int lastNextId = copy.nextWorldId();
-    int mergeTick = 99999;
-    for(int i = 0; i <= 90; i++){
+    int mergeTick = tikcs + 1;
+    for(int i = 0; i <= tikcs; i++){
         boardsTick.push_back(copy);
         copy.stepHeadless();
-        if(mergeTick > 90 && lastNextId != copy.nextWorldId()){
+        if(mergeTick > tikcs && lastNextId != copy.nextWorldId()){
             mergeTick = i;
             lastNextId = copy.nextWorldId();
         }
@@ -31,7 +32,7 @@ float Planner::plan(const Board& board, const AIConfig& level, const EvaluatorWe
     PhysicsWorld testWorld;
     testWorld.addFruit(board.heldTier(), Vec2{cfg::boxWidth / 2, cfg::dropY}, Vec2{cfg::boxWidth / 2, cfg::dropY});
     std::vector<std::pair<float, float>> yPerTick;
-    for(int i = 0; i <= 90; i++){
+    for(int i = 0; i <= tikcs; i++){
         yPerTick.push_back({testWorld.fruits()[0].pos.y, testWorld.fruits()[0].prevPos.y});
         testWorld.step();
     }
@@ -39,9 +40,9 @@ float Planner::plan(const Board& board, const AIConfig& level, const EvaluatorWe
     float radius = fruitTypes[board.heldTier()].radius;
     std::vector<int> ts;
     for(int i = 0; i < xSize; i++){
-        for(int j = 0; j <= 90; j++){
+        for(int j = 0; j <= tikcs; j++){
             if(yPerTick[j].first + radius >= cfg::floorY || touch_(boardsTick[j].fruits(), Vec2{xs[i], yPerTick[j].first}, radius)){
-                ts.push_back(std::min(std::max(0, j - 2), mergeTick));
+                ts.push_back(std::min(std::max(0, j - cfg::contactMarginTicks), mergeTick));
                 break;
             }
         }
@@ -50,7 +51,7 @@ float Planner::plan(const Board& board, const AIConfig& level, const EvaluatorWe
 
 
     int threads = int(std::thread::hardware_concurrency() - 1);
-    int k = threads > 0? std::min(4, threads) : 2;
+    int k = threads > 0? std::min(cfg::maxPlannerThreads, threads) : 2;
     for(int t = 0; t < k; t++){
         int from = t * xSize / k;
         int to = (t + 1) * xSize / k;
@@ -119,7 +120,7 @@ bool Planner::reachable_(const std::vector<Fruit>& fruits, const size_t i, const
 }
 
 double Planner::simulate_(const Board& before, Board& start, const EvaluatorWeights& w, const int tickFrom) const {
-    for(int j = tickFrom; j < 90 && !start.isSettled(10) && !start.isLost(); j++){
+    for(int j = tickFrom; j < cfg::planHorizonTicks && !start.isSettled(cfg::settleTicks) && !start.isLost(); j++){
         start.stepHeadless();
     }
     return start.isLost()? cfg::infDoubleN : e_.evaluate(before, start, w);

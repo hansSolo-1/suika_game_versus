@@ -71,7 +71,7 @@ add_executable(physics_sandbox tests/physics_sandbox.cpp tests/PhysicsChecks.cpp
 common_setup(physics_sandbox)
 target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
-add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp ${PHYSICS_REAL})
+add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp src/game/Board.cpp ${PHYSICS_REAL})
 common_setup(evaluator_tests)
 
 add_custom_target(copy_assets

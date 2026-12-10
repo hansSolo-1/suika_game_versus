@@ -193,3 +193,11 @@ void Board::receiveGarbage(int tier) {
     incomingGarbage_.push_back(tier);
     settledTicks_ = 0;
 }
+
+int Board::junkFruit() const{
+    int junk = 0;
+    for(int i : outgoingGarbage_){
+        if(i >= 0) junk++;
+    }
+    return junk;
+}

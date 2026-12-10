@@ -55,4 +55,14 @@ namespace cfg
     inline constexpr float boxViewHeight = 630.f;               // unidades; deja 70 unidades extra para la siguiente fruta y el puntaje
 
     inline constexpr double infDoubleN =  -1e300;
+    inline constexpr double infDoubleP =  1e300;
+
+    //AI
+    inline constexpr float dangerRange = 150.f;
+    inline constexpr float nearFruitMargin = 7.f;
+    inline constexpr int nearBigTier = 5;
+    inline constexpr int planHorizonTicks = 150;
+    inline constexpr int contactMarginTicks = 2;
+    inline constexpr int settleTicks = 10;
+    inline constexpr int maxPlannerThreads = 4;
 }

@@ -39,6 +39,7 @@ public:
     int heldFruitId() const { return heldCount_; }
     int score() const { return score_; }
     int gameOverTimer() const { return gameOverTimer_; }
+    int junkFruit() const;
 
     void forceDrop(float x);
     void stepHeadless();
