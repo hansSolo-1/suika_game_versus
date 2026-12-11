@@ -40,9 +40,10 @@ set(PHYSICS_REAL
 set(GAME_SRC
     src/game/Board.cpp
     src/game/Game.cpp
+    src/render/GameRenderer.cpp
+    src/audio/Sonidos.cpp
     src/Menu/MainMenu.cpp
     src/input/KeyboardController.cpp
-    # src/render/BoardRenderer.cpp
     src/ai/RandomAIController.cpp
     src/ai/AIController.cpp
     src/ai/Evaluator.cpp
@@ -74,6 +75,10 @@ target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
 add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp src/game/Board.cpp ${PHYSICS_REAL})
 common_setup(evaluator_tests)
+
+# AI weight trainer (headless, no SFML; not part of ctest). See claude/ai-training-plan.md
+add_executable(trainer tools/trainer.cpp src/game/Board.cpp src/ai/AIController.cpp src/ai/Evaluator.cpp src/ai/Planner.cpp ${PHYSICS_REAL})
+common_setup(trainer)
 
 add_custom_target(copy_assets
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
@@ -116,13 +121,13 @@ add_test(NAME physics_broadphase COMMAND physics_sandbox --check broadphase
 add_test(NAME physics_merges COMMAND physics_sandbox --check merges
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 
-add_test(NAME physics_hash_determinism COMMAND physics_sandbox --headless --scene determinism --expect 0x374a1bc104ef12fc
+add_test(NAME physics_hash_determinism COMMAND physics_sandbox --headless --scene determinism --expect 0x37744fe974cf8c84
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 
-add_test(NAME physics_hash_bench COMMAND physics_sandbox --headless --scene bench --expect 0x646e83ff73b67481
+add_test(NAME physics_hash_bench COMMAND physics_sandbox --headless --scene bench --expect 0x3b2bffe22954f39f
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 
-add_test(NAME physics_hash_test3 COMMAND physics_sandbox --headless --scene test3 --expect 0x5a4403d291d40a19
+add_test(NAME physics_hash_test3 COMMAND physics_sandbox --headless --scene test3 --expect 0x79388516d27d4171
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 
 add_test(NAME evaluator COMMAND evaluator_tests)

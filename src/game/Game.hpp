@@ -1,17 +1,20 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 #include <memory>
-#include <string>
 #include <cstdint>
 #include "game/Board.hpp"
-#include "input/Controller.hpp"
-#include <SFML/Audio.hpp>
 #include "game/Opponent.hpp"
+#include "input/Controller.hpp"
+#include "audio/Sonidos.hpp"
+#include "render/GameRenderer.hpp"
 
+// Una partida: los dos tableros, los controles, el estado (cuenta regresiva, jugando, fin), la pausa
+// y el bucle principal. Lo que se ve lo dibuja GameRenderer y lo que se oye lo reproduce Sonidos.
 class Game {
 private:
     sf::RenderWindow window_;
-    sf::Font font_;
+    GameRenderer renderer_;       // despues de window_: el renderer dibuja en esa ventana
+    Sonidos sonidos_;
 
     std::uint32_t seed_ = 12345;
 
@@ -20,6 +23,7 @@ private:
 
     std::unique_ptr<Controller> ctrl1_;
     std::unique_ptr<Controller> ctrl2_;
+    bool contraIA_ = false;            // true si el jugador 2 es una IA
 
     enum class Estado {
         Countdown,
@@ -37,7 +41,6 @@ private:
     int opcionPausa_ = 0;              // 0 = Continuar, 1 = Reiniciar, 2 = Menu principal (cierra la partida y vuelve al menu)
     bool escapeAnterior_ = false;
     bool rAnterior_ = false;
-    bool fontLoaded_ = false;
 
     // Puntos ganados que se muestran como "+N" un momento (uno por jugador)
     static constexpr int ticksGanancia_ = 72;      // 72 ticks = 1,2 s a 60 ticks por segundo
@@ -53,35 +56,12 @@ private:
 
     void tick();
     void draw();
-    void drawBoard(const Board& board, int jugador);
-    void drawPausa();
-    void drawSiguiente(const Board& board, int jugador, float y);
-    void drawCombo(int jugador, int edad);
-    void drawFinal();
-    void escribirCentrado(const std::string& mensaje, float y, unsigned int tamano, sf::Color color, float centroX = -1.f);
+    VistaPartida vista() const;
+    void elegirPausa();
     void setPausa(bool activa);
     void teclaPulsada(sf::Keyboard::Key codigo);
     void restart();
-    sf::View createView(int jugador);
     std::unique_ptr<Controller> makeController_(Opponent op);
-    sf::Music musica;
-    bool musicaCargada_ = false;
-
-    // Efectos de sonido (el buffer debe vivir tanto como el sonido, por eso son miembros)
-    sf::SoundBuffer bufferSoltar_;
-    sf::SoundBuffer bufferFusion_;
-    sf::SoundBuffer bufferFin_;
-    std::unique_ptr<sf::Sound> sonidoSoltar_;
-    std::unique_ptr<sf::Sound> sonidoFusion_;
-    std::unique_ptr<sf::Sound> sonidoFin_;
-    sf::SoundBuffer bufferCombo_;
-    std::unique_ptr<sf::Sound> sonidoCombo_;
-    sf::SoundBuffer bufferVictoria_;
-    std::unique_ptr<sf::Sound> sonidoVictoria_;
-    bool contraIA_ = false;            // true si el jugador 2 es una IA
-
-    void cargarSonidos();
-    void sonar(const std::unique_ptr<sf::Sound>& sonido);
 
 public:
     Game(Opponent op = Opponent::Human);

@@ -17,7 +17,7 @@ struct Depth1
 class Planner
 {
 private:
-    Evaluator e_;
+    Evaluator evaluator_;
     std::vector<float> candidates_(const Board& board, const int nCandidates) const;
     bool reachable_(const std::vector<Fruit>& fruits, const size_t i, const float x, const float radius, const float overlapJ, const float overlapI) const;
     double simulate_(const Board& before, Board& start, const EvaluatorWeights& w, const int tickFrom = 0) const;

@@ -1,10 +1,10 @@
 #pragma once
-#include <SFML/Audio.hpp>
 #include <SFML/Graphics.hpp>
 #include <array>
 #include <optional>
 #include <string>
 #include <vector>
+#include "audio/Sonidos.hpp"
 
 // Menu principal. run() devuelve que eligio el jugador:
 // 0 = jugador vs jugador, 3 = salir, 4/5/6 = contra la CPU en facil/medio/dificil.
@@ -23,9 +23,8 @@ private:
     std::array<bool, numPaginas> paginaCargada_{};
     int pagina_ = 0;
 
-    // Sonido "pop" al pulsar un boton (el buffer debe vivir tanto como el sonido)
-    sf::SoundBuffer bufferPop_;
-    std::optional<sf::Sound> pop_;
+    // Sonido "pop" al pulsar un boton (si falta el archivo, el menu funciona igual pero sin sonido)
+    Sonidos sonidos_;
 
     std::optional<sf::Cursor> cursorMano_;
     std::optional<sf::Cursor> cursorFlecha_;

@@ -99,12 +99,6 @@ MainMenu::MainMenu()
         }
     }
 
-    // Si falta el archivo, el menu funciona igual pero sin sonido
-    if (bufferPop_.loadFromFile("assets/sounds/pop.wav")) {
-        pop_.emplace(bufferPop_);
-        pop_->setVolume(80.f);
-    }
-
     cursorMano_ = Cursor::createFromSystem(Cursor::Type::Hand);
     cursorFlecha_ = Cursor::createFromSystem(Cursor::Type::Arrow);
 
@@ -351,9 +345,7 @@ void MainMenu::mover(int paso) {
 }
 
 void MainMenu::sonarPop() {
-    if (pop_) {
-        pop_->play();
-    }
+    sonidos_.reproducir(Efecto::Pop);
 }
 
 // Cierra el menu con un resultado. Espera un momento para que el "pop" se escuche antes de cerrar.

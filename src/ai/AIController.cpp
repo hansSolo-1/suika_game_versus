@@ -37,21 +37,21 @@ PlayerInput AIController::move_(const float cursorX){
 
 PlayerInput AIController::dropping_(const Board& board){
     if(board.heldFruitId() == fruitPlanId_)  return {0, true};
-    state_ = State::Idle;
+    state_ = State::Launch;
     return update(board);
 }
 
 void AIController::reset(){
     future_ = {};
     fruitPlanId_ = -1;
-    state_ = State::Idle;
+    state_ = State::Launch;
 }
 
 PlayerInput AIController::update(const Board& board){
     if(board.isLost()) return {0, false};
     switch (state_)
     {
-    case State::Idle:
+    case State::Launch:
         return launch_(board);
     case State::Thinking:
         return thinking_(board);
