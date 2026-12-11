@@ -62,6 +62,9 @@ unique_ptr<Controller> Game::makeController_(Opponent op) {
             seed_ + 2
         );
 
+    case Opponent::Random:
+        return make_unique<RandomAIController>(seed_ + 1);
+
     default:
         return make_unique<KeyboardController>(window_, false);
     }
@@ -96,13 +99,11 @@ void Game::tick() {
         r = Keyboard::isKeyPressed(Keyboard::Scan::R);
     }
 
-    if (escape && !escapeAnterior_) {
-        if (estado_ == Estado::Playing) {
-            paused_ = !paused_;
+    if (escape && !escapeAnterior_ && estado_ == Estado::Playing) {
+        paused_ = !paused_;
 
-            if (paused_) {
-                pauseSelected_ = 0;
-            }
+        if (paused_) {
+            pauseSelected_ = 0;
         }
     }
 
@@ -246,6 +247,7 @@ void Game::drawBoard(const Board& board, int jugador) {
         circulo.setFillColor(Color(tipo.r, tipo.g, tipo.b));
         circulo.setOutlineThickness(1.f);
         circulo.setOutlineColor(Color::Black);
+
         window_.draw(circulo);
     }
 
@@ -277,6 +279,7 @@ void Game::drawBoard(const Board& board, int jugador) {
         Text texto(font_, mensaje, 18);
         texto.setFillColor(Color::White);
         texto.setPosition({ 0.f, -30.f });
+
         window_.draw(texto);
     }
 }
@@ -309,10 +312,10 @@ void Game::drawPause() {
         titulo.setOutlineColor(Color(100, 49, 18));
         titulo.setOutlineThickness(2.f);
 
-        auto tamaño = titulo.getLocalBounds();
+        auto medida = titulo.getLocalBounds();
 
         titulo.setPosition({
-            (ancho - tamaño.size.x) / 2.f - tamaño.position.x,
+            (ancho - medida.size.x) / 2.f - medida.position.x,
             (alto - 350.f) / 2.f + 50.f
             });
 
@@ -433,7 +436,6 @@ void Game::run() {
                 if (auto* tecla = evento->getIf<Event::KeyPressed>()) {
                     if (tecla->code == Keyboard::Key::Up ||
                         tecla->code == Keyboard::Key::Down) {
-
                         pauseSelected_ = 1 - pauseSelected_;
                     }
 

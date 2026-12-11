@@ -4,37 +4,80 @@
 #include "input/Controller.hpp"
 #include "ai/AIController.hpp"
 #include "ai/RandomAIController.hpp"
+#include "ai/AIConfig.hpp"
+#include "ai/Evaluator.hpp"
+#include "Menu/MainMenu.hpp"
+#include "core/Config.hpp"
 #include <iostream>
+#include <iomanip>
+#include <memory>
 #include <string>
 #include <vector>
 
-bool parseMode(const std::string& modo, Opponent& opponent){
-    if(modo == "easy") {opponent = Opponent::Easy; return true;}
-    if(modo == "medium") {opponent = Opponent::Medium; return true;}
-    if(modo == "hard") {opponent = Opponent::Hard; return true;}
+using namespace std;
+
+bool parseMode(const string& modo, Opponent& opponent) {
+    if (modo == "easy" || modo == "facil") {
+        opponent = Opponent::Easy;
+        return true;
+    }
+
+    if (modo == "medium" || modo == "medio") {
+        opponent = Opponent::Medium;
+        return true;
+    }
+
+    if (modo == "hard" || modo == "dificil") {
+        opponent = Opponent::Hard;
+        return true;
+    }
+
+    if (modo == "random") {
+        opponent = Opponent::Random;
+        return true;
+    }
+
     return false;
 }
 
-std::unique_ptr<Controller> makeController_(Opponent op, unsigned int seed){
-    switch (op)
-    {
+unique_ptr<Controller> crearIA(Opponent op, unsigned int seed) {
+    switch (op) {
     case Opponent::Easy:
-        return std::make_unique<AIController>(difficultyFor(Difficulty::Easy), EvaluatorWeights{}, seed + 2);
+        return make_unique<AIController>(
+            difficultyFor(Difficulty::Easy),
+            EvaluatorWeights{},
+            seed
+        );
+
     case Opponent::Medium:
-        return std::make_unique<AIController>(difficultyFor(Difficulty::Medium), EvaluatorWeights{}, seed + 2);
+        return make_unique<AIController>(
+            difficultyFor(Difficulty::Medium),
+            EvaluatorWeights{},
+            seed
+        );
+
     case Opponent::Hard:
-        return std::make_unique<AIController>(difficultyFor(Difficulty::Hard), EvaluatorWeights{}, seed + 2);
+        return make_unique<AIController>(
+            difficultyFor(Difficulty::Hard),
+            EvaluatorWeights{},
+            seed
+        );
+
+    case Opponent::Random:
+        return make_unique<RandomAIController>(seed);
+
     default:
         return nullptr;
     }
 }
 
 void selfplay(int partidas, Opponent p1, Opponent p2) {
-    const int maxTicks = 10 * 60 * cfg::tickRate;
+    int maxTicks = 10 * 60 * cfg::tickRate;
 
     int wins1 = 0;
     int wins2 = 0;
     int empates = 0;
+
     long long totalTicks = 0;
     long long totalDrops1 = 0;
     long long totalDrops2 = 0;
@@ -45,8 +88,8 @@ void selfplay(int partidas, Opponent p1, Opponent p2) {
         Board board1(seed);
         Board board2(seed);
 
-        std::unique_ptr<Controller> ai1 = makeController_(p1, seed + 1);
-        std::unique_ptr<Controller> ai2 = makeController_(p2, seed + 2);
+        unique_ptr<Controller> ai1 = crearIA(p1, seed + 1);
+        unique_ptr<Controller> ai2 = crearIA(p2, seed + 2);
 
         int ticks = 0;
 
@@ -57,8 +100,8 @@ void selfplay(int partidas, Opponent p1, Opponent p2) {
             board1.update(input1);
             board2.update(input2);
 
-            std::vector<int> basura1 = board1.takeOutgoingGarbage();
-            std::vector<int> basura2 = board2.takeOutgoingGarbage();
+            vector<int> basura1 = board1.takeOutgoingGarbage();
+            vector<int> basura2 = board2.takeOutgoingGarbage();
 
             for (int tier : basura1) {
                 board2.receiveGarbage(tier);
@@ -74,72 +117,147 @@ void selfplay(int partidas, Opponent p1, Opponent p2) {
         int drops1 = board1.heldFruitId() - 1;
         int drops2 = board2.heldFruitId() - 1;
 
-        std::string resultado;
+        string resultado;
+
         if (!board1.isLost() && !board2.isLost()) {
             empates++;
-            resultado = "empate (tope de ticks)";
+            resultado = "Empate (limite de ticks)";
         }
         else if (board1.isLost() && board2.isLost()) {
-            if (board1.score() > board2.score())      { wins1++;   resultado = "gana P1 (puntos)"; }
-            else if (board2.score() > board1.score()) { wins2++;   resultado = "gana P2 (puntos)"; }
-            else                                      { empates++; resultado = "empate"; }
+            if (board1.score() > board2.score()) {
+                wins1++;
+                resultado = "Gana IA 1";
+            }
+            else if (board2.score() > board1.score()) {
+                wins2++;
+                resultado = "Gana IA 2";
+            }
+            else {
+                empates++;
+                resultado = "Empate";
+            }
         }
         else if (board2.isLost()) {
             wins1++;
-            resultado = "gana P1";
+            resultado = "Gana IA 1";
         }
         else {
             wins2++;
-            resultado = "gana P2";
+            resultado = "Gana IA 2";
         }
 
         totalTicks += ticks;
         totalDrops1 += drops1;
         totalDrops2 += drops2;
 
-        std::cout << "Partida " << i + 1 << ": " << resultado<< " | ticks " << ticks
-                << " | puntos " << board1.score() << " - " << board2.score()
-                << " | caidas " << drops1 << " - " << drops2 << "\n";
+        cout << "Partida " << i + 1 << ": " << resultado
+            << " | ticks " << ticks
+            << " | puntos " << board1.score()
+            << " - " << board2.score()
+            << " | caidas " << drops1
+            << " - " << drops2 << "\n";
     }
 
-    std::cout << std::fixed << std::setprecision(1)<< "\nResumen (" << partidas << " partidas): P1 " << wins1
-            << " | P2 " << wins2 << " | empates " << empates << "\n"
-            << "Ticks promedio por partida: " << double(totalTicks) / partidas << "\n"
-            << "Ticks por caida: P1 " << (totalDrops1 > 0 ? double(totalTicks) / totalDrops1 : 0.0)
-            << " | P2 " << (totalDrops2 > 0 ? double(totalTicks) / totalDrops2 : 0.0) << "\n";
+    cout << fixed << setprecision(1);
+
+    cout << "\nResumen (" << partidas << " partidas)\n";
+    cout << "Victorias IA 1: " << wins1 << "\n";
+    cout << "Victorias IA 2: " << wins2 << "\n";
+    cout << "Empates: " << empates << "\n";
+
+    cout << "Ticks promedio: "
+        << double(totalTicks) / partidas << "\n";
+
+    cout << "Ticks por caida IA 1: "
+        << (totalDrops1 > 0 ? double(totalTicks) / totalDrops1 : 0.0)
+        << "\n";
+
+    cout << "Ticks por caida IA 2: "
+        << (totalDrops2 > 0 ? double(totalTicks) / totalDrops2 : 0.0)
+        << "\n";
 }
 
 int main(int argc, char* argv[]) {
-    Opponent opponent = Opponent::Human;
+    if (argc > 1) {
+        string opcion = argv[1];
 
-    if (argc >= 3 && argc <= 5) {
-        std::string opcion = argv[1];
+        if (opcion == "--ai" && argc == 3) {
+            Opponent opponent = Opponent::Human;
 
-        if (opcion == "--ai") {
-            std::string modo = argv[2];
-            parseMode(modo, opponent);
-        }
-        else if (opcion == "--selfplay") {
-            int games = std::stoi(argv[2]);
-            Opponent a = Opponent::Medium, b = Opponent::Medium;
-            if(parseMode(argv[3], a)) std::cout<<std::endl<<"WRONG MODE: HUMAN"<<std::endl;
-            if(parseMode(argv[4], b)) std::cout<<std::endl<<"WRONG MODE: HUMAN"<<std::endl;
+            if (!parseMode(argv[2], opponent)) {
+                cout << "Dificultad no reconocida\n";
+                return 1;
+            }
 
-            selfplay(games, a, b);
+            Game juego(opponent);
+            juego.run();
             return 0;
         }
-        else {
-            std::cout << "Opcion no reconocida\n";
-            return 1;
+
+        if (opcion == "--selfplay" && (argc == 3 || argc == 5)) {
+            int partidas = 0;
+
+            try {
+                string cantidad = argv[2];
+                size_t caracteres = 0;
+
+                partidas = stoi(cantidad, &caracteres);
+
+                if (caracteres != cantidad.size() || partidas <= 0) {
+                    cout << "Cantidad de partidas no valida\n";
+                    return 1;
+                }
+            }
+            catch (...) {
+                cout << "Cantidad de partidas no valida\n";
+                return 1;
+            }
+
+            Opponent p1 = Opponent::Medium;
+            Opponent p2 = Opponent::Medium;
+
+            if (argc == 5) {
+                if (!parseMode(argv[3], p1) ||
+                    !parseMode(argv[4], p2)) {
+                    cout << "Dificultad no reconocida\n";
+                    return 1;
+                }
+            }
+
+            selfplay(partidas, p1, p2);
+            return 0;
         }
-    }
-    else if (argc != 1) {
-        std::cout << "Argumentos incorrectos\n";
+
+        cout << "Argumentos incorrectos\n";
         return 1;
     }
 
-    Game juego(opponent);
-    juego.run();
+    bool salir = false;
+
+    while (!salir) {
+        MainMenu menu;
+        int opcion = menu.run();
+
+        if (opcion == 0) {
+            Game juego(Opponent::Human);
+            juego.run();
+        }
+        else if (opcion == 4) {
+            Game juego(Opponent::Easy);
+            juego.run();
+        }
+        else if (opcion == 5) {
+            Game juego(Opponent::Medium);
+            juego.run();
+        }
+        else if (opcion == 6) {
+            Game juego(Opponent::Hard);
+            juego.run();
+        }
+        else if (opcion == 3) {
+            salir = true;
+        }
+    }
 
     return 0;
 }

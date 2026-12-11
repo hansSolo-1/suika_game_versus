@@ -5,31 +5,29 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# FIX 5: single-config generators (Ninja/Makefiles) need a build type, or $<CONFIG> is empty
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif()
 
-# Same output path for every generator: build/bin/Debug or build/bin/Release
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/$<CONFIG>)
 
-# --- Step 0.4: fully static build ---
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 
-set(SFML_BUILD_AUDIO         OFF CACHE BOOL "" FORCE)
-set(SFML_BUILD_NETWORK       OFF CACHE BOOL "" FORCE)
-set(BUILD_SHARED_LIBS        OFF CACHE BOOL "" FORCE)
-set(SFML_USE_STATIC_STD_LIBS ON  CACHE BOOL "" FORCE)
+set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SFML_USE_STATIC_STD_LIBS ON CACHE BOOL "" FORCE)
 
 FetchContent_Declare(SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git
-    GIT_TAG        3.0.1
-    GIT_SHALLOW    ON
+    GIT_TAG 3.0.1
+    GIT_SHALLOW ON
     EXCLUDE_FROM_ALL
     SYSTEM
 )
+
 FetchContent_MakeAvailable(SFML)
 
 set(PHYSICS_REAL
@@ -45,10 +43,12 @@ set(GAME_SRC
     src/ai/AIController.cpp
     src/ai/Evaluator.cpp
     src/ai/Planner.cpp
+    src/Menu/MainMenu.cpp
 )
 
 function(common_setup target)
     target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()
@@ -66,11 +66,23 @@ add_executable(suika src/main.cpp ${DEBUG_SRC} ${GAME_SRC} ${PHYSICS_REAL})
 common_setup(suika)
 target_link_libraries(suika PRIVATE SFML::Graphics)
 
-add_executable(physics_sandbox tests/physics_sandbox.cpp tests/PhysicsChecks.cpp ${PHYSICS_REAL} ${DEBUG_SRC})
+add_executable(physics_sandbox
+    tests/physics_sandbox.cpp
+    tests/PhysicsChecks.cpp
+    ${PHYSICS_REAL}
+    ${DEBUG_SRC}
+)
+
 common_setup(physics_sandbox)
 target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
-add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp src/game/Board.cpp ${PHYSICS_REAL})
+add_executable(evaluator_tests
+    tests/evaluator_tests.cpp
+    src/ai/Evaluator.cpp
+    src/game/Board.cpp
+    ${PHYSICS_REAL}
+)
+
 common_setup(evaluator_tests)
 
 add_custom_target(copy_assets
@@ -79,16 +91,23 @@ add_custom_target(copy_assets
             $<TARGET_FILE_DIR:suika>/assets
     COMMENT "Copying assets"
 )
+
 add_dependencies(suika copy_assets)
 add_dependencies(physics_sandbox copy_assets)
 
-set(BENCH_SRC tests/physics_bench.cpp ${PHYSICS_REAL} src/debug/Scene.cpp src/debug/StateHash.cpp)
+set(BENCH_SRC
+    tests/physics_bench.cpp
+    ${PHYSICS_REAL}
+    src/debug/Scene.cpp
+    src/debug/StateHash.cpp
+)
 
 add_executable(physics_bench ${BENCH_SRC})
 common_setup(physics_bench)
 
 add_executable(physics_bench_brute ${BENCH_SRC})
 common_setup(physics_bench_brute)
+
 target_compile_definitions(physics_bench_brute PRIVATE PHYSICS_BRUTE_FORCE)
 
 add_dependencies(physics_bench copy_assets)
@@ -96,31 +115,49 @@ add_dependencies(physics_bench_brute copy_assets)
 
 enable_testing()
 
-add_test(NAME physics_determinism COMMAND physics_sandbox --headless
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_determinism
+    COMMAND physics_sandbox --headless
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_step1 COMMAND physics_sandbox --check step1
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_step1
+    COMMAND physics_sandbox --check step1
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_step2 COMMAND physics_sandbox --check step2
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_step2
+    COMMAND physics_sandbox --check step2
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_step4 COMMAND physics_sandbox --check step4
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_step4
+    COMMAND physics_sandbox --check step4
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_broadphase COMMAND physics_sandbox --check broadphase
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_broadphase
+    COMMAND physics_sandbox --check broadphase
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_merges COMMAND physics_sandbox --check merges
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_merges
+    COMMAND physics_sandbox --check merges
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_hash_determinism COMMAND physics_sandbox --headless --scene determinism --expect 0x374a1bc104ef12fc
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_hash_determinism
+    COMMAND physics_sandbox --headless --scene determinism --expect 0x374a1bc104ef12fc
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_hash_bench COMMAND physics_sandbox --headless --scene bench --expect 0x646e83ff73b67481
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_hash_bench
+    COMMAND physics_sandbox --headless --scene bench --expect 0x646e83ff73b67481
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME physics_hash_test3 COMMAND physics_sandbox --headless --scene test3 --expect 0x5a4403d291d40a19
-         WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
+add_test(NAME physics_hash_test3
+    COMMAND physics_sandbox --headless --scene test3 --expect 0x5a4403d291d40a19
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>
+)
 
-add_test(NAME evaluator COMMAND evaluator_tests)ator_tests)
+add_test(NAME evaluator COMMAND evaluator_tests)
