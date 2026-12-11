@@ -10,8 +10,8 @@
 class AIController : public Controller
 {
 private:
-    enum class State { Idle, Thinking, Moving, Dropping};
-    State state_ = State::Idle;
+    enum class State { Launch, Thinking, Moving, Dropping};
+    State state_ = State::Launch;
     AIConfig level_;
     EvaluatorWeights w_;
     std::mt19937 rng_;

@@ -78,13 +78,45 @@ namespace
     }
 
     // ---------------- step 1: free fall ----------------
-    // Expected values come from Verlet with g = 1279, dt = 1/480 s, damping 1.0, in 32-bit floats.
+    // Expected values come from a reference Verlet loop below, which repeats PhysicsWorld::integrate_
+    // for one fruit falling alone: same order of operations, 32-bit floats, and the current Config values
+    // (gravity, subStepDT, linearDampingPerSubStep, maxDisplacementPerSubStep). Tuning Config no longer
+    // breaks this check; a change in how integrate_ works does.
+    // With damping 1.0 it gives the old constants: y = 201.558, speed = 639.67 at tick 30,
+    // floor contact at ticks 54, 54, 53, 53, 52.
+
+    struct FallReference { double y30; double v30; int contactTick; };
+
+    FallReference fallReference(float radius)
+    {
+        const float a    = cfg::gravity * (cfg::subStepDT * cfg::subStepDT);
+        const float rest = restY(radius);
+        float y = cfg::dropY, prev = cfg::dropY;
+        FallReference ref{0.0, 0.0, -1};
+        for (int tick = 1; tick <= 120; ++tick) {
+            for (int s = 0; s < cfg::subSteps; ++s) {
+                float d = (y - prev) * cfg::linearDampingPerSubStep;
+                if (d > cfg::maxDisplacementPerSubStep) d = cfg::maxDisplacementPerSubStep;
+                prev = y;
+                y += d + a;
+                if (y > rest) { y = rest; prev = y; }   // floor: stop without bounce
+            }
+            if (tick == 30) {
+                ref.y30 = y;
+                ref.v30 = (static_cast<double>(y) - prev) / cfg::subStepDT;
+            }
+            if (ref.contactTick < 0 && y >= rest - 1e-3f) ref.contactTick = tick;
+        }
+        return ref;
+    }
 
     void step1(Report& rep)
     {
         std::printf("\nStep 1: free fall\n");
-        const int   expectedContact[5] = {54, 54, 53, 53, 52};
-        const double y30 = 201.558, v30 = 639.67;
+        int expectedContact[5];
+        for (int tier = 0; tier < 5; ++tier) expectedContact[tier] = fallReference(fruitTypes[tier].radius).contactTick;
+        const FallReference top = fallReference(fruitTypes[0].radius);   // tick 30 is mid-air for every tier
+        const double y30 = top.y30, v30 = top.v30;
 
         double worstY30 = 0.0, worstV30 = 0.0;
         int    contact[5] = {-1, -1, -1, -1, -1};
@@ -104,16 +136,17 @@ namespace
             }
         });
 
-        rep.result(worstY30 < 0.02 && worstV30 < 0.2, "tick 30: y = 201.558 and speed = 639.67 for all tiers",
+        rep.result(worstY30 < 0.02 && worstV30 < 0.2, fmt("tick 30: y = %.3f and speed = %.2f for all tiers", y30, v30),
                    fmt("worst error: y %.4f (limit 0.02), speed %.3f units/s (limit 0.2)", worstY30, worstV30));
 
         bool contactOk = true;
-        std::string got;
+        std::string got, want;
         for (int i = 0; i < 5; ++i) {
             contactOk = contactOk && contact[i] == expectedContact[i];
-            got += std::to_string(contact[i]) + (i < 4 ? ", " : "");
+            got  += std::to_string(contact[i]) + (i < 4 ? ", " : "");
+            want += std::to_string(expectedContact[i]) + (i < 4 ? ", " : "");
         }
-        rep.result(contactOk, "floor contact during ticks 54, 54, 53, 53, 52 (tiers 0-4)", "got " + got);
+        rep.result(contactOk, "floor contact during ticks " + want + " (tiers 0-4)", "got " + got);
 
         rep.result(worstRest < 0.01, "resting at y = 560 - r", fmt("worst error at tick 120: %.4f (limit 0.01)", worstRest));
     }

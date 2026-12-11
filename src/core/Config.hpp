@@ -36,7 +36,7 @@ namespace cfg
     inline constexpr float maxSeparation = 250.0f;
 
     // ---------------- Reglas ----------------
-    inline constexpr float cursorSpeed = 400.0f/tickRate;    // unidades/tick (6.67 = 400 unidades/s); la IA no puede superar esta velocidad
+    inline constexpr float cursorSpeed = 180.0f/tickRate;    // unidades/tick (6.67 = 400 unidades/s); la IA no puede superar esta velocidad
     inline constexpr int dropCooldown = tickRate * 0.7;              // ticks (30 = 0.5 s); tiempo mínimo entre dos caídas
     //inline constexpr int minFruitAgeForGameOver = 1 * tickRate; //(modificar) ticks (60 = 1 s); edad mínima para contar en el fin de partida, da margen a la fruta recién soltada
     inline constexpr int gameOverDelay = 30;            // ticks (120 = 2 s); tiempo seguido sobre la línea de peligro para perder

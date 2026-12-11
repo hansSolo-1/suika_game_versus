@@ -18,6 +18,7 @@ struct AIConfig
     int noiseX;
     int delayReactionTicks;
     int randomMove;
+    int workers = 0;    // hilos del planner; 0 = automatico (hardware_concurrency - 1, tope cfg::maxPlannerThreads)
 };
 
 constexpr std::array<AIConfig, static_cast<std::size_t>(Difficulty::Count)> difficultyPresets{{

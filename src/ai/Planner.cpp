@@ -15,6 +15,7 @@ float Planner::plan(const Board& board, const AIConfig& level, const EvaluatorWe
     
     int threads = int(std::thread::hardware_concurrency() - 1);
     int workers = threads > 0? std::min(cfg::maxPlannerThreads, threads) : 2;
+    if(level.workers > 0) workers = level.workers;
 
     Depth1 depth1 = depth1_(board, board, level, w, workers);
     
@@ -171,7 +172,7 @@ double Planner::simulate_(const Board& before, Board& start, const EvaluatorWeig
     for(int j = tickFrom; j < cfg::planHorizonTicks && !start.isSettled(cfg::settleTicksAI) && !start.isLost(); j++){
         start.stepHeadless();
     }
-    return start.isLost()? cfg::infDoubleN : e_.evaluate(before, start, w);
+    return start.isLost()? cfg::infDoubleN : evaluator_.evaluate(before, start, w);
 }
 
 bool Planner::touch_(const std::vector<Fruit>& fruits, Vec2 fruit, float radius) const {
