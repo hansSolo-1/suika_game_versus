@@ -136,7 +136,7 @@ AIConfig trainingConfig(int workers = 1) {
 
 int soloScore(const EW& w, std::uint32_t seed, int workers = 1) {
     Board b(seed);
-    AIController ai(trainingConfig(workers), w, seed + 1);
+    AIController ai(nullptr, trainingConfig(workers), w, seed + 1);
     for (int t = 0; t < kMaxTicks && !b.isLost(); ++t) {
         b.update(ai.update(b));
         b.takeOutgoingGarbage();
@@ -148,7 +148,7 @@ int soloScore(const EW& w, std::uint32_t seed, int workers = 1) {
 int h2h(const EW& wA, const EW& wB, std::uint32_t seed) {
     AIConfig cfg = trainingConfig();
     Board a(seed), b(seed);
-    AIController ca(cfg, wA, seed + 1), cb(cfg, wB, seed + 2);
+    AIController ca(&b, cfg, wA, seed + 1), cb(&a, cfg, wB, seed + 2);
     for (int t = 0; t < kMaxTicks && !a.isLost() && !b.isLost(); ++t) {
         PlayerInput ia = ca.update(a);
         PlayerInput ib = cb.update(b);

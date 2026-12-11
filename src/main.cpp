@@ -40,10 +40,11 @@ bool parseMode(const string& modo, Opponent& opponent) {
     return false;
 }
 
-unique_ptr<Controller> crearIA(Opponent op, unsigned int seed) {
+unique_ptr<Controller> crearIA(Opponent op, unsigned int seed, const Board* opponent) {
     switch (op) {
     case Opponent::Easy:
         return make_unique<AIController>(
+            opponent,
             difficultyFor(Difficulty::Easy),
             EvaluatorWeights{},
             seed
@@ -51,6 +52,7 @@ unique_ptr<Controller> crearIA(Opponent op, unsigned int seed) {
 
     case Opponent::Medium:
         return make_unique<AIController>(
+            opponent,
             difficultyFor(Difficulty::Medium),
             EvaluatorWeights{},
             seed
@@ -58,6 +60,7 @@ unique_ptr<Controller> crearIA(Opponent op, unsigned int seed) {
 
     case Opponent::Hard:
         return make_unique<AIController>(
+            opponent,
             difficultyFor(Difficulty::Hard),
             EvaluatorWeights{},
             seed
@@ -88,8 +91,8 @@ void selfplay(int partidas, Opponent p1, Opponent p2) {
         Board board1(seed);
         Board board2(seed);
 
-        unique_ptr<Controller> ai1 = crearIA(p1, seed + 1);
-        unique_ptr<Controller> ai2 = crearIA(p2, seed + 2);
+        unique_ptr<Controller> ai1 = crearIA(p1, seed + 1, &board2);
+        unique_ptr<Controller> ai2 = crearIA(p2, seed + 2, &board1);
 
         int ticks = 0;
 
@@ -233,25 +236,27 @@ int main(int argc, char* argv[]) {
     }
 
     bool salir = false;
+    int minutosMuerteSubita = 5;        // se elige en el menu y se recuerda entre partidas
 
     while (!salir) {
-        MainMenu menu;
+        MainMenu menu(minutosMuerteSubita);
         int opcion = menu.run();
+        minutosMuerteSubita = menu.minutosMuerteSubita();
 
         if (opcion == 0) {
-            Game juego(Opponent::Human);
+            Game juego(Opponent::Human, minutosMuerteSubita);
             juego.run();
         }
         else if (opcion == 4) {
-            Game juego(Opponent::Easy);
+            Game juego(Opponent::Easy, minutosMuerteSubita);
             juego.run();
         }
         else if (opcion == 5) {
-            Game juego(Opponent::Medium);
+            Game juego(Opponent::Medium, minutosMuerteSubita);
             juego.run();
         }
         else if (opcion == 6) {
-            Game juego(Opponent::Hard);
+            Game juego(Opponent::Hard, minutosMuerteSubita);
             juego.run();
         }
         else if (opcion == 3) {

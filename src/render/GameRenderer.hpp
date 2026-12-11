@@ -31,6 +31,13 @@ struct VistaPartida {
     // Aviso de combo: ticks desde el ultimo combo de cada jugador
     std::array<int, 2> edadCombo{};
     int duracionCombo = 1;           // ticks que dura el aviso
+
+    // Caida forzada: segundos que faltan (3, 2, 1) para que la fruta caiga sola; 0 = no se muestra
+    std::array<int, 2> segundosSoltar{};
+
+    // Reloj de la partida (ticks desde el final del 3-2-1) y si ya empezo la muerte subita
+    int ticksPartida = 0;
+    bool muerteSubita = false;
 };
 
 // Dibuja la partida: fondo, cajas con frutas, puntos, siguiente fruta, combos, pausa y pantalla final.
@@ -52,6 +59,8 @@ private:
     void drawFruta(int tier, sf::Vector2f centro, float radio, float angulo, const sf::RenderStates& estado);
     void drawCentro(const VistaPartida& vista);
     void drawCombo(int jugador, int edad, int duracion);
+    void drawAvisoSoltar(int jugador, int segundos);
+    void drawReloj(const VistaPartida& vista);
     void drawPausa(int opcionMarcada);
     void drawBotonPausa(const sf::String& texto, sf::FloatRect caja, bool activo);
     void drawFinal(const VistaPartida& vista);

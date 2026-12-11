@@ -5,6 +5,7 @@
 #include "ai/Evaluator.hpp"
 #include "core/PlayerInput.hpp"
 #include <future>
+#include <vector>
 #include <chrono>
 
 class AIController : public Controller
@@ -20,13 +21,18 @@ private:
     int fruitPlanId_ = -1;
     float x_ = 0.f;
     int reactionCount_ = 0;
+    int thinkingCount_ = 0;
+    std::vector<int> opponentReactionTime_;
+    const Board* opponent_;
+    int opponentTick_ = 0;
+    int opponentLastId_ = -1;
 
     PlayerInput thinking_(const Board& board);
     PlayerInput move_(const float cursorX);
     PlayerInput launch_(const Board& board);
     PlayerInput dropping_(const Board& board);
 public:
-    AIController(const AIConfig& level, const EvaluatorWeights& w, unsigned seed) : level_(level), w_(w), rng_(seed){}
+    AIController(const Board* opponent, const AIConfig& level, const EvaluatorWeights& w, unsigned seed) : opponent_(opponent), level_(level), w_(w), rng_(seed){}
 
     PlayerInput update(const Board& board) override;
     void reset();

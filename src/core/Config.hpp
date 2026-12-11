@@ -66,4 +66,5 @@ namespace cfg
     inline constexpr int settleTicksAI = 20;
     inline constexpr int maxPlannerThreads = 4;
     inline constexpr int maxDepth2Best = 4;
+    inline constexpr int lastOpponentTimeDrops = 5;
 }

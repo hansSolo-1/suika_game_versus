@@ -8,6 +8,7 @@
 
 // Menu principal. run() devuelve que eligio el jugador:
 // 0 = jugador vs jugador, 3 = salir, 4/5/6 = contra la CPU en facil/medio/dificil.
+// En la pantalla principal tambien se eligen los minutos hasta la muerte subita (minutosMuerteSubita()).
 class MainMenu {
 private:
     static constexpr int numPaginas = 4;     // paginas de "Como jugar"
@@ -36,8 +37,16 @@ private:
     int guiaHover_ = -1;           // en "como jugar": boton bajo el raton (0 = atras, 1 = siguiente, 2 = volver)
     int resultado_ = 3;
 
+    // Minutos de partida antes de la muerte subita (boton "< Muerte subita: N min >")
+    static constexpr int minutosMinimo = 1;
+    static constexpr int minutosMaximo = 15;
+    static constexpr int botonMinutos = 3;      // indice del boton en la pantalla principal
+    int minutosMuerteSubita_ = 5;
+
+    void cambiarMinutos(int paso);
+
     void drawBackground();
-    void drawButton(const std::string& texto, sf::FloatRect caja, bool activo);
+    void drawButton(const std::string& texto, sf::FloatRect caja, bool activo, unsigned int tamano = 30);
     void drawButtons(const std::vector<std::string>& opciones, int seleccion);
     void drawTecla(const std::string& letra, const std::string& etiqueta, sf::FloatRect caja, bool activo);
     void draw();
@@ -58,6 +67,7 @@ private:
     void actualizarCursor(bool sobreBoton);
 
 public:
-    MainMenu();
+    explicit MainMenu(int minutosMuerteSubita = 5);
     int run();
+    int minutosMuerteSubita() const { return minutosMuerteSubita_; }
 };
