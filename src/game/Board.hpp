@@ -32,12 +32,14 @@ public:
 
     bool isLost() const { return lost_; }
     const std::vector<Fruit>& fruits() const { return world_.fruits(); }
+    int nextWorldId() const { return world_.nextId(); }
     float cursorX() const { return cursorX_; }
     int heldTier() const { return heldTier_; }
     int nextTier() const { return nextTier_; }
     int heldFruitId() const { return heldCount_; }
     int score() const { return score_; }
     int gameOverTimer() const { return gameOverTimer_; }
+    int junkFruit() const;
 
     void forceDrop(float x);
     void stepHeadless();

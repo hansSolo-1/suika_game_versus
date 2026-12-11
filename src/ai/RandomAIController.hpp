@@ -15,7 +15,7 @@ private:
     bool hasTarget_ = false;
     int dropCooldown_ = 0;   // copia propia de la espera de Board (Board no la expone)
 
-    void pickTarget_(float minX, float maxX);
+    void pickTarget_(float minX, float maxX, int tier);
 public:
     explicit RandomAIController(std::uint32_t seed = 1);
     PlayerInput update(const Board& board) override;

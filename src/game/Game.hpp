@@ -3,6 +3,7 @@
 #include <memory>
 #include <cstdint>
 #include "game/Board.hpp"
+#include "game/Opponent.hpp"
 #include "input/Controller.hpp"
 
 class Game {
@@ -29,6 +30,7 @@ private:
 
     int countdown_ = 0;
     int finishTimer_ = 0;
+    int pauseSelected_ = 0;
 
     bool paused_ = false;
     bool escapeAnterior_ = false;
@@ -38,10 +40,13 @@ private:
     void tick();
     void draw();
     void drawBoard(const Board& board, int jugador);
+    void drawPause();
     void restart();
+
     sf::View createView(int jugador);
+    std::unique_ptr<Controller> makeController_(Opponent op);
 
 public:
-    Game(bool randomAI = false);
+    Game(Opponent op = Opponent::Human);
     void run();
 };

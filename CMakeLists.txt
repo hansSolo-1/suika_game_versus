@@ -14,7 +14,6 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/$<CONFIG>)
 
 # --- Step 0.4: fully static build ---
-# Static MSVC runtime (/MT, /MTd). Must be set BEFORE FetchContent.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
@@ -43,6 +42,7 @@ set(GAME_SRC
     src/input/KeyboardController.cpp
     # src/render/BoardRenderer.cpp
     src/ai/RandomAIController.cpp
+    src/ai/AIController.cpp
     src/ai/Evaluator.cpp
     src/ai/Planner.cpp
 )
@@ -70,7 +70,7 @@ add_executable(physics_sandbox tests/physics_sandbox.cpp tests/PhysicsChecks.cpp
 common_setup(physics_sandbox)
 target_link_libraries(physics_sandbox PRIVATE SFML::Graphics)
 
-add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp ${PHYSICS_REAL})
+add_executable(evaluator_tests tests/evaluator_tests.cpp src/ai/Evaluator.cpp src/game/Board.cpp ${PHYSICS_REAL})
 common_setup(evaluator_tests)
 
 add_custom_target(copy_assets
@@ -123,4 +123,4 @@ add_test(NAME physics_hash_bench COMMAND physics_sandbox --headless --scene benc
 add_test(NAME physics_hash_test3 COMMAND physics_sandbox --headless --scene test3 --expect 0x5a4403d291d40a19
          WORKING_DIRECTORY $<TARGET_FILE_DIR:physics_sandbox>)
 
-add_test(NAME evaluator COMMAND evaluator_tests)
+add_test(NAME evaluator COMMAND evaluator_tests)ator_tests)

@@ -2,20 +2,25 @@
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
 
+using namespace std;
+
 namespace {
     float clampCursor(float x) {
         if (x < cfg::minCursor) {
             x = cfg::minCursor;
         }
+
         if (x > cfg::maxCursor) {
             x = cfg::maxCursor;
         }
+
         return x;
     }
 }
 
-Board::Board(std::uint32_t seed)
-    : rng_(seed), garbageRng_(seed ^ 0x9E3779B9u) {
+Board::Board(uint32_t seed)
+    :rng_(seed), garbageRng_(seed ^ 0x9E3779B9u) {
+
     cursorX_ = cfg::boxWidth / 2.f;
     heldTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
     nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
@@ -40,6 +45,7 @@ void Board::update(const PlayerInput& input) {
     }
 
     previousPositions_.clear();
+
     for (Fruit fruta : world_.fruits()) {
         if (fruta.alive) {
             previousPositions_.push_back({ fruta.id, fruta.pos });
@@ -51,11 +57,22 @@ void Board::update(const PlayerInput& input) {
     }
 
     for (int tier : incomingGarbage_) {
-        std::uniform_real_distribution<float> posicion(cfg::minCursor, cfg::maxCursor);
+        uniform_real_distribution<float> posicion(
+            cfg::minCursor,
+            cfg::maxCursor
+        );
+
         float x = posicion(garbageRng_);
-        world_.addFruit(tier, { x, cfg::dropY }, { x, cfg::dropY });
+
+        world_.addFruit(
+            tier,
+            { x, cfg::dropY },
+            { x, cfg::dropY }
+        );
+
         settledTicks_ = 0;
     }
+
     incomingGarbage_.clear();
 
     world_.step();
@@ -72,6 +89,7 @@ void Board::update(const PlayerInput& input) {
             outgoingGarbage_.push_back(basura);
         }
     }
+
     world_.clearEvents();
 
     bool peligro = false;
@@ -87,6 +105,7 @@ void Board::update(const PlayerInput& input) {
 
         if (fruta.touched) {
             float parteSuperior = fruta.pos.y - fruta.currentRadius;
+
             if (parteSuperior < cfg::dangerLineY) {
                 peligro = true;
             }
@@ -100,12 +119,17 @@ void Board::update(const PlayerInput& input) {
 
                 float diferenciaX = fruta.pos.x - anterior.second.x;
                 float diferenciaY = fruta.pos.y - anterior.second.y;
-                float movimiento = diferenciaX * diferenciaX + diferenciaY * diferenciaY;
-                float limite = cfg::settleEpsilon * cfg::settleEpsilon;
+
+                float movimiento = diferenciaX * diferenciaX +
+                    diferenciaY * diferenciaY;
+
+                float limite = cfg::settleEpsilon *
+                    cfg::settleEpsilon;
 
                 if (movimiento > limite) {
                     quieto = false;
                 }
+
                 break;
             }
         }
@@ -115,7 +139,7 @@ void Board::update(const PlayerInput& input) {
         }
     }
 
-    if (previousPositions_.size() != static_cast<std::size_t>(cantidadActual)) {
+    if (previousPositions_.size() != static_cast<size_t>(cantidadActual)) {
         quieto = false;
     }
 
@@ -144,10 +168,16 @@ void Board::forceDrop(float x) {
     }
 
     cursorX_ = clampCursor(x);
-    world_.addFruit(heldTier_, { cursorX_, cfg::dropY }, { cursorX_, cfg::dropY });
+
+    world_.addFruit(
+        heldTier_,
+        { cursorX_, cfg::dropY },
+        { cursorX_, cfg::dropY }
+    );
 
     heldTier_ = nextTier_;
     nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
+
     heldCount_++;
     dropCooldown_ = cfg::dropCooldown;
     settledTicks_ = 0;
@@ -168,13 +198,21 @@ int Board::insertFallingFruit(int tier, Vec2 pos, Vec2 prevPos, int age) {
     }
 
     int id = world_.addFruit(tier, pos, prevPos, false, age);
+
+    heldTier_ = nextTier_;
+    nextTier_ = static_cast<int>(rng_() % cfg::spawnableTiers);
+
+    heldCount_++;
+    dropCooldown_ = cfg::dropCooldown;
     settledTicks_ = 0;
+
     return id;
 }
 
-std::vector<int> Board::takeOutgoingGarbage() {
-    std::vector<int> basura = outgoingGarbage_;
+vector<int> Board::takeOutgoingGarbage() {
+    vector<int> basura = outgoingGarbage_;
     outgoingGarbage_.clear();
+
     return basura;
 }
 
@@ -189,4 +227,15 @@ void Board::receiveGarbage(int tier) {
 
     incomingGarbage_.push_back(tier);
     settledTicks_ = 0;
+}
+
+int Board::junkFruit() const {
+    int junk = 0;
+
+    for (int i : outgoingGarbage_) {
+        if (i >= 0) {
+            junk++;
+        }
+    }
+    return junk;
 }

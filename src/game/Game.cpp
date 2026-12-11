@@ -1,19 +1,25 @@
 #include "game/Game.hpp"
 #include "input/KeyboardController.hpp"
 #include "ai/RandomAIController.hpp"
+#include "ai/AIController.hpp"
+#include "ai/AIConfig.hpp"
+#include "ai/Evaluator.hpp"
 #include "core/Config.hpp"
 #include "physics/FruitTypes.hpp"
 #include <string>
 #include <vector>
 
-Game::Game(bool randomAI)
-    : window_(
-        sf::VideoMode({
+using namespace std;
+using namespace sf;
+
+Game::Game(Opponent op)
+    :window_(
+        VideoMode({
             static_cast<unsigned int>(cfg::screenWidth),
             static_cast<unsigned int>(cfg::screenHeight)
             }),
         "Suika Versus",
-        sf::Style::Default
+        Style::Default
     ),
     board1_(seed_),
     board2_(seed_) {
@@ -26,13 +32,38 @@ Game::Game(bool randomAI)
         fontLoaded_ = font_.openFromFile("C:/Windows/Fonts/arial.ttf");
     }
 
-    ctrl1_ = std::make_unique<KeyboardController>(window_, true);
+    ctrl1_ = make_unique<KeyboardController>(window_, true);
+    ctrl2_ = makeController_(op);
+}
 
-    if (randomAI) {
-        ctrl2_ = std::make_unique<RandomAIController>(seed_ + 1);
-    }
-    else {
-        ctrl2_ = std::make_unique<KeyboardController>(window_, false);
+unique_ptr<Controller> Game::makeController_(Opponent op) {
+    switch (op) {
+    case Opponent::Human:
+        return make_unique<KeyboardController>(window_, false);
+
+    case Opponent::Easy:
+        return make_unique<AIController>(
+            difficultyFor(Difficulty::Easy),
+            EvaluatorWeights{},
+            seed_ + 2
+        );
+
+    case Opponent::Medium:
+        return make_unique<AIController>(
+            difficultyFor(Difficulty::Medium),
+            EvaluatorWeights{},
+            seed_ + 2
+        );
+
+    case Opponent::Hard:
+        return make_unique<AIController>(
+            difficultyFor(Difficulty::Hard),
+            EvaluatorWeights{},
+            seed_ + 2
+        );
+
+    default:
+        return make_unique<KeyboardController>(window_, false);
     }
 }
 
@@ -47,9 +78,12 @@ void Game::restart() {
 
     countdown_ = 0;
     finishTimer_ = 0;
+    pauseSelected_ = 0;
+
     paused_ = false;
     escapeAnterior_ = false;
     rAnterior_ = false;
+
     estado_ = Estado::Countdown;
 }
 
@@ -58,13 +92,17 @@ void Game::tick() {
     bool r = false;
 
     if (window_.hasFocus()) {
-        escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::Escape);
-        r = sf::Keyboard::isKeyPressed(sf::Keyboard::Scan::R);
+        escape = Keyboard::isKeyPressed(Keyboard::Scan::Escape);
+        r = Keyboard::isKeyPressed(Keyboard::Scan::R);
     }
 
     if (escape && !escapeAnterior_) {
         if (estado_ == Estado::Playing) {
             paused_ = !paused_;
+
+            if (paused_) {
+                pauseSelected_ = 0;
+            }
         }
     }
 
@@ -115,8 +153,8 @@ void Game::tick() {
     board1_.update(input1);
     board2_.update(input2);
 
-    std::vector<int> basura1 = board1_.takeOutgoingGarbage();
-    std::vector<int> basura2 = board2_.takeOutgoingGarbage();
+    vector<int> basura1 = board1_.takeOutgoingGarbage();
+    vector<int> basura2 = board2_.takeOutgoingGarbage();
 
     for (int tier : basura1) {
         board2_.receiveGarbage(tier);
@@ -132,9 +170,9 @@ void Game::tick() {
     }
 }
 
-sf::View Game::createView(int jugador) {
-    sf::View view(
-        sf::FloatRect(
+View Game::createView(int jugador) {
+    View view(
+        FloatRect(
             { -80.f, -35.f },
             { cfg::boxViewWidth, cfg::boxViewHeight }
         )
@@ -166,7 +204,7 @@ sf::View Game::createView(int jugador) {
     }
 
     view.setViewport(
-        sf::FloatRect(
+        FloatRect(
             { x, y },
             { w, h }
         )
@@ -178,16 +216,16 @@ sf::View Game::createView(int jugador) {
 void Game::drawBoard(const Board& board, int jugador) {
     window_.setView(createView(jugador));
 
-    sf::RectangleShape caja({ cfg::boxWidth, cfg::boxHeight });
+    RectangleShape caja({ cfg::boxWidth, cfg::boxHeight });
     caja.setPosition({ 0.f, 0.f });
-    caja.setFillColor(sf::Color(35, 35, 45));
+    caja.setFillColor(Color(35, 35, 45));
     caja.setOutlineThickness(3.f);
-    caja.setOutlineColor(sf::Color::White);
+    caja.setOutlineColor(Color::White);
     window_.draw(caja);
 
-    sf::RectangleShape linea({ cfg::boxWidth, 2.f });
+    RectangleShape linea({ cfg::boxWidth, 2.f });
     linea.setPosition({ 0.f, cfg::dangerLineY });
-    linea.setFillColor(sf::Color::Red);
+    linea.setFillColor(Color::Red);
     window_.draw(linea);
 
     for (Fruit fruta : board.fruits()) {
@@ -202,12 +240,12 @@ void Game::drawBoard(const Board& board, int jugador) {
         FruitType tipo = fruitTypes[fruta.tier];
         float radio = fruta.currentRadius;
 
-        sf::CircleShape circulo(radio);
+        CircleShape circulo(radio);
         circulo.setOrigin({ radio, radio });
         circulo.setPosition({ fruta.pos.x, fruta.pos.y });
-        circulo.setFillColor(sf::Color(tipo.r, tipo.g, tipo.b));
+        circulo.setFillColor(Color(tipo.r, tipo.g, tipo.b));
         circulo.setOutlineThickness(1.f);
-        circulo.setOutlineColor(sf::Color::Black);
+        circulo.setOutlineColor(Color::Black);
         window_.draw(circulo);
     }
 
@@ -216,39 +254,106 @@ void Game::drawBoard(const Board& board, int jugador) {
     if (tier >= 0 && tier < numTiers && !board.isLost()) {
         float radio = fruitTypes[tier].radius;
 
-        sf::CircleShape frutaActual(radio);
+        CircleShape frutaActual(radio);
         frutaActual.setOrigin({ radio, radio });
         frutaActual.setPosition({ board.cursorX(), cfg::dropY });
+
         frutaActual.setFillColor(
-            sf::Color(
+            Color(
                 fruitTypes[tier].r,
                 fruitTypes[tier].g,
                 fruitTypes[tier].b,
                 180
             )
         );
+
         window_.draw(frutaActual);
     }
 
     if (fontLoaded_) {
-        std::string mensaje = "Jugador " + std::to_string(jugador) +
-            "   Puntos: " + std::to_string(board.score());
+        string mensaje = "Jugador " + to_string(jugador) +
+            "   Puntos: " + to_string(board.score());
 
-        sf::Text texto(font_, mensaje, 18);
-        texto.setFillColor(sf::Color::White);
+        Text texto(font_, mensaje, 18);
+        texto.setFillColor(Color::White);
         texto.setPosition({ 0.f, -30.f });
         window_.draw(texto);
     }
 }
 
+void Game::drawPause() {
+    float ancho = static_cast<float>(window_.getSize().x);
+    float alto = static_cast<float>(window_.getSize().y);
+
+    RectangleShape sombra({ ancho, alto });
+    sombra.setFillColor(Color(0, 0, 0, 160));
+    window_.draw(sombra);
+
+    RectangleShape fondo({ 440.f, 350.f });
+
+    fondo.setPosition({
+        (ancho - 440.f) / 2.f,
+        (alto - 350.f) / 2.f
+        });
+
+    fondo.setFillColor(Color(198, 143, 83));
+    fondo.setOutlineColor(Color(100, 49, 18));
+    fondo.setOutlineThickness(4.f);
+
+    window_.draw(fondo);
+
+    if (fontLoaded_) {
+        Text titulo(font_, "PAUSA", 48);
+
+        titulo.setFillColor(Color(255, 220, 45));
+        titulo.setOutlineColor(Color(100, 49, 18));
+        titulo.setOutlineThickness(2.f);
+
+        auto tamaño = titulo.getLocalBounds();
+
+        titulo.setPosition({
+            (ancho - tamaño.size.x) / 2.f - tamaño.position.x,
+            (alto - 350.f) / 2.f + 50.f
+            });
+
+        window_.draw(titulo);
+
+        string opciones[] = {
+            "CONTINUAR",
+            "MENU PRINCIPAL"
+        };
+
+        for (int i = 0; i < 2; i++) {
+            Text texto(font_, opciones[i], 30);
+
+            texto.setFillColor(Color::White);
+            texto.setOutlineColor(Color(90, 50, 27));
+            texto.setOutlineThickness(2.f);
+
+            if (i == pauseSelected_) {
+                texto.setFillColor(Color(255, 220, 45));
+            }
+
+            auto medida = texto.getLocalBounds();
+
+            texto.setPosition({
+                (ancho - medida.size.x) / 2.f - medida.position.x,
+                (alto - 350.f) / 2.f + 160.f + i * 85.f
+                });
+
+            window_.draw(texto);
+        }
+    }
+}
+
 void Game::draw() {
-    window_.clear(sf::Color(25, 25, 35));
+    window_.clear(Color(25, 25, 35));
 
     drawBoard(board1_, 1);
     drawBoard(board2_, 2);
 
-    sf::View vistaGeneral(
-        sf::FloatRect(
+    View vistaGeneral(
+        FloatRect(
             { 0.f, 0.f },
             {
                 static_cast<float>(window_.getSize().x),
@@ -260,7 +365,7 @@ void Game::draw() {
     window_.setView(vistaGeneral);
 
     if (fontLoaded_) {
-        std::string mensaje;
+        string mensaje;
 
         if (estado_ == Estado::Countdown) {
             int numero = 3 - countdown_ / cfg::tickRate;
@@ -269,7 +374,7 @@ void Game::draw() {
                 numero = 1;
             }
 
-            mensaje = std::to_string(numero);
+            mensaje = to_string(numero);
         }
         else if (estado_ == Estado::Finished) {
             if (board1_.isLost() && board2_.isLost()) {
@@ -292,33 +397,55 @@ void Game::draw() {
 
             mensaje += " - Presiona R para revancha";
         }
-        else if (paused_) {
-            mensaje = "PAUSA - ESC para continuar";
-        }
 
         if (!mensaje.empty()) {
-            sf::Text texto(font_, mensaje, 30);
-            texto.setFillColor(sf::Color::White);
+            Text texto(font_, mensaje, 30);
+            texto.setFillColor(Color::White);
+
             texto.setPosition({
                 20.f,
                 static_cast<float>(window_.getSize().y) / 2.f
                 });
+
             window_.draw(texto);
         }
+    }
+
+    if (paused_) {
+        drawPause();
     }
 
     window_.display();
 }
 
 void Game::run() {
-    sf::Clock reloj;
+    Clock reloj;
     float acumulador = 0.f;
     float DT = cfg::tickDT;
 
     while (window_.isOpen()) {
         while (auto evento = window_.pollEvent()) {
-            if (evento->is<sf::Event::Closed>()) {
+            if (evento->is<Event::Closed>()) {
                 window_.close();
+            }
+
+            if (paused_ && window_.hasFocus()) {
+                if (auto* tecla = evento->getIf<Event::KeyPressed>()) {
+                    if (tecla->code == Keyboard::Key::Up ||
+                        tecla->code == Keyboard::Key::Down) {
+
+                        pauseSelected_ = 1 - pauseSelected_;
+                    }
+
+                    if (tecla->code == Keyboard::Key::Enter) {
+                        if (pauseSelected_ == 0) {
+                            paused_ = false;
+                        }
+                        else {
+                            window_.close();
+                        }
+                    }
+                }
             }
         }
 

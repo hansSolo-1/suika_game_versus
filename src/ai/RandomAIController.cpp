@@ -1,6 +1,7 @@
 #include "ai/RandomAIController.hpp"
 #include <cmath>
 #include "core/Config.hpp"
+#include "physics/FruitTypes.hpp"
 #include "game/Board.hpp"
 RandomAIController::RandomAIController(std::uint32_t seed)
     : rng_(seed), seed_(seed) {
@@ -17,9 +18,8 @@ void RandomAIController::reseed(std::uint32_t seed) {
     reset();
 }
 
-void RandomAIController::pickTarget_(float minX, float maxX) {
-    std::uniform_real_distribution<float> dist(minX, maxX);
-    targetX_ = dist(rng_);
+void RandomAIController::pickTarget_(float minX, float maxX, int tier) {
+    targetX_ = cfg::leftWall + fruitTypes[tier].radius + rng_() % static_cast<int>(cfg::rightWall - fruitTypes[tier].radius - cfg::leftWall - fruitTypes[tier].radius);
     hasTarget_ = true;
 }
 
@@ -32,7 +32,7 @@ PlayerInput RandomAIController::update(const Board& board) {
     float maxX = cfg::maxCursor;
 
     if (!hasTarget_) {
-        pickTarget_(minX, maxX);
+        pickTarget_(minX, maxX, board.heldTier());
     }
 
     if (targetX_ < minX) {
