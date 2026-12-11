@@ -193,6 +193,13 @@ void GameRenderer::dibujar(const VistaPartida& vista) {
     drawCombo(1, vista.edadCombo[0], vista.duracionCombo);
     drawCombo(2, vista.edadCombo[1], vista.duracionCombo);
 
+    // Cuenta de la caida forzada
+    drawAvisoSoltar(1, vista.segundosSoltar[0]);
+    drawAvisoSoltar(2, vista.segundosSoltar[1]);
+
+    // Tiempo de partida y aviso de muerte subita, en el centro
+    drawReloj(vista);
+
     if (vista.fase == VistaPartida::Fase::Countdown) {
         escribirCentrado(std::to_string(vista.numeroCuenta), cfg::screenHeight / 2.f - 90.f, 140, sf::Color::White);
     }
@@ -448,6 +455,57 @@ void GameRenderer::drawCombo(int jugador, int edad, int duracion) {
 
     escribirCentrado("COMBO!", y, tamano, sf::Color(255, 200, 40, alfa), centroTablero);
     escribirCentrado("Fruta enviada al rival", y + 90.f, 24, sf::Color(255, 255, 255, alfa), centroTablero);
+}
+
+// Aviso de caida forzada: "Suelta en" y un numero grande (3, 2, 1) arriba dentro de la caja del jugador
+void GameRenderer::drawAvisoSoltar(int jugador, int segundos) {
+    if (segundos <= 0) {
+        return;
+    }
+
+    sf::Vector2f origen = origenTablero(jugador);
+    float centroTablero = origen.x + cfg::boxWidth * escalaTablero / 2.f;
+    float y = origen.y + cfg::dangerLineY * escalaTablero + 14.f;
+
+    escribirCentrado("Suelta en", y, 24, sf::Color::White, centroTablero);
+    escribirCentrado(std::to_string(segundos), y + 28.f, 64, sf::Color(255, 110, 80), centroTablero);
+}
+
+// Reloj de la partida (mm:ss) debajo de las burbujas de "Siguiente" y, en muerte subita, el aviso
+void GameRenderer::drawReloj(const VistaPartida& vista) {
+    if (!fontLoaded_) {
+        return;
+    }
+
+    const float centro = cfg::screenWidth / 2.f;
+    int segundos = vista.ticksPartida / cfg::tickRate;
+    int minutos = segundos / 60;
+    segundos %= 60;
+
+    std::string tiempo = (minutos < 10 ? "0" : "") + std::to_string(minutos) + ":" +
+                         (segundos < 10 ? "0" : "") + std::to_string(segundos);
+    // Placa redondeada (como la barra del nombre) para que se lea sobre el fondo; en muerte subita
+    // es roja, mas alta, y lleva el aviso arriba del tiempo
+    bool muerte = vista.muerteSubita;
+    sf::FloatRect caja({ centro - (muerte ? 135.f : 70.f), 352.f }, { muerte ? 270.f : 140.f, muerte ? 86.f : 48.f });
+    sf::ConvexShape placa = rectanguloRedondeado(caja, 20.f, 20.f);
+    placa.setFillColor(muerte ? sf::Color(196, 62, 46, 225) : sf::Color(150, 98, 48, 200));
+    placa.setOutlineThickness(2.f);
+    placa.setOutlineColor(sf::Color(255, 235, 200, 150));
+    window_.draw(placa);
+
+    if (muerte) {
+        sf::Text aviso(font_, sf::String::fromUtf8(std::begin("MUERTE S\xC3\x9A" "BITA"), std::end("MUERTE S\xC3\x9A" "BITA") - 1), 26);
+        aviso.setFillColor(sf::Color(255, 230, 120));
+        aviso.setOutlineColor(sf::Color(110, 30, 20));
+        aviso.setOutlineThickness(2.f);
+        sf::FloatRect medida = aviso.getLocalBounds();
+        aviso.setOrigin({ medida.position.x + medida.size.x / 2.f, 0.f });
+        aviso.setPosition({ centro, caja.position.y + 6.f });
+        window_.draw(aviso);
+    }
+
+    escribirCentrado(tiempo, caja.position.y + (muerte ? 40.f : 4.f), 32, sf::Color::White, centro);
 }
 
 // Boton con forma de pastilla, igual que en el menu principal: el marcado es amarillo, los demas grises

@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <vector>
 
-Game::Game(Opponent op)
+Game::Game(Opponent op, int minutosMuerteSubita)
     : window_(
         sf::VideoMode({
             static_cast<unsigned int>(cfg::screenWidth),
@@ -19,13 +19,71 @@ Game::Game(Opponent op)
     ),
     renderer_(window_),
     board1_(seed_),
-    board2_(seed_) {
+    board2_(semillaJugador2(seed_)) {
 
     window_.setFramerateLimit(cfg::frameLimit);
 
     ctrl1_ = std::make_unique<KeyboardController>(window_, true);
     ctrl2_ = makeController_(op);
     contraIA_ = (op != Opponent::Human);
+
+    limiteSoltar_ = limiteSoltarPara(op);
+
+    ticksMuerteSubita_ = std::max(1, minutosMuerteSubita) * ticksPorMinuto_;
+    ticksFinPrimerMinuto_ = ticksMuerteSubita_ + ticksPorMinuto_;
+    intervaloBasura_ = intervaloBasuraPara(op);
+    ultimaFruta1_ = board1_.heldFruitId();
+    ultimaFruta2_ = board2_.heldFruitId();
+
+    nuevaSemillaBasura();
+}
+
+// Ticks entre frutas basura en muerte subita, segun el rival
+int Game::intervaloBasuraPara(Opponent op) {
+    switch (op) {
+    case Opponent::Easy:
+        return intervaloBasuraFacil_;
+    case Opponent::Hard:
+        return intervaloBasuraDificil_;
+    default:                       // Medium, Human (1 vs 1) y Random
+        return intervaloBasuraMedio_;
+    }
+}
+
+// Semillas de la basura de muerte subita (a partir de seed_): distintas en cada partida y para cada jugador
+void Game::nuevaSemillaBasura() {
+    semillaBasura_ = seed_;
+    rngBasura1_.seed(semillaBasura_ ^ mezclaSemillaBasura1_);
+    rngBasura2_.seed(semillaBasura_ ^ mezclaSemillaBasura2_);
+}
+
+// Tier de una fruta basura: 2-5 el primer minuto de muerte subita, despues 2-6
+int Game::tierBasura(std::mt19937& rng) const {
+    if (relojPartida_ <= ticksFinPrimerMinuto_) {
+        return 2 + static_cast<int>(rng() % 4);
+    }
+    return 2 + static_cast<int>(rng() % 5);
+}
+
+// Ticks sin soltar antes de la caida forzada, segun el rival
+int Game::limiteSoltarPara(Opponent op) {
+    switch (op) {
+    case Opponent::Easy:
+        return ticksSoltarFacil_;
+    case Opponent::Hard:
+        return ticksSoltarDificil_;
+    default:                       // Medium, Human (1 vs 1) y Random
+        return ticksSoltarMedio_;
+    }
+}
+
+// Segundos que faltan para la caida forzada (3, 2, 1) en los ultimos 3 s; 0 = no se muestra
+int Game::segundosParaSoltar(int sinSoltar) const {
+    int faltan = limiteSoltar_ - sinSoltar;
+    if (faltan <= 0 || faltan > ticksAvisoSoltar_) {
+        return 0;
+    }
+    return (faltan + cfg::tickRate - 1) / cfg::tickRate;
 }
 
 std::unique_ptr<Controller> Game::makeController_(Opponent op){
@@ -34,11 +92,11 @@ std::unique_ptr<Controller> Game::makeController_(Opponent op){
     case Opponent::Human:
         return std::make_unique<KeyboardController>(window_, false);
     case Opponent::Easy:
-        return std::make_unique<AIController>(difficultyFor(Difficulty::Easy), EvaluatorWeights{}, seed_ + 2);
+        return std::make_unique<AIController>(&board1_, difficultyFor(Difficulty::Easy), EvaluatorWeights{}, seed_ + 2);
     case Opponent::Medium:
-        return std::make_unique<AIController>(difficultyFor(Difficulty::Medium), EvaluatorWeights{}, seed_ + 2);
+        return std::make_unique<AIController>(&board1_, difficultyFor(Difficulty::Medium), EvaluatorWeights{}, seed_ + 2);
     case Opponent::Hard:
-        return std::make_unique<AIController>(difficultyFor(Difficulty::Hard), EvaluatorWeights{}, seed_ + 2);
+        return std::make_unique<AIController>(&board1_, difficultyFor(Difficulty::Hard), EvaluatorWeights{}, seed_ + 2);
     case Opponent::Random:
         return std::make_unique<RandomAIController>(seed_ + 1);
     default:
@@ -79,10 +137,10 @@ void Game::teclaPulsada(sf::Keyboard::Key codigo) {
 }
 
 void Game::restart() {
-    seed_++;
+    seed_ = std::random_device{}();     // revancha: frutas nuevas
 
     board1_ = Board(seed_);
-    board2_ = Board(seed_);
+    board2_ = Board(semillaJugador2(seed_));
 
     ctrl1_->reset();
     ctrl2_->reset();
@@ -101,6 +159,15 @@ void Game::restart() {
     comboEdad1_ = ticksCombo_;
     comboEdad2_ = ticksCombo_;
     opcionPausa_ = 0;
+
+    sinSoltar1_ = 0;
+    sinSoltar2_ = 0;
+    ultimaFruta1_ = board1_.heldFruitId();
+    ultimaFruta2_ = board2_.heldFruitId();
+
+    relojPartida_ = 0;
+    ticksDesdeBasura_ = 0;
+    nuevaSemillaBasura();
 
     sonidos_.iniciarMusica();
 }
@@ -163,6 +230,25 @@ void Game::tick() {
 
     PlayerInput input1 = ctrl1_->update(board1_);
     PlayerInput input2 = ctrl2_->update(board2_);
+
+    // Caida forzada: se cuentan los ticks desde que cambio la fruta en la mano. Al llegar al limite se
+    // pide soltar en cada tick hasta que caiga (el cooldown normal de Board sigue valiendo).
+    if (board1_.heldFruitId() != ultimaFruta1_) {
+        ultimaFruta1_ = board1_.heldFruitId();
+        sinSoltar1_ = 0;
+    }
+    if (board2_.heldFruitId() != ultimaFruta2_) {
+        ultimaFruta2_ = board2_.heldFruitId();
+        sinSoltar2_ = 0;
+    }
+    sinSoltar1_ = std::min(sinSoltar1_ + 1, limiteSoltar_);
+    sinSoltar2_ = std::min(sinSoltar2_ + 1, limiteSoltar_);
+    if (sinSoltar1_ >= limiteSoltar_) {
+        input1.drop = true;
+    }
+    if (sinSoltar2_ >= limiteSoltar_) {
+        input2.drop = true;
+    }
 
     int caidas1 = board1_.heldFruitId();
     int caidas2 = board2_.heldFruitId();
@@ -230,6 +316,19 @@ void Game::tick() {
         board1_.receiveGarbage(tier);
     }
 
+    // Reloj de la partida y muerte subita
+    relojPartida_++;
+    if (relojPartida_ > ticksMuerteSubita_) {
+        ticksDesdeBasura_++;
+
+        // Una fruta basura a cada tablero a la vez; el tier sale del generador de cada jugador
+        if (ticksDesdeBasura_ >= intervaloBasura_) {
+            ticksDesdeBasura_ = 0;
+            board1_.receiveGarbage(tierBasura(rngBasura1_));
+            board2_.receiveGarbage(tierBasura(rngBasura2_));
+        }
+    }
+
     if (board1_.isLost() || board2_.isLost()) {
         finishTimer_ = 0;
         estado_ = Estado::Finishing;
@@ -276,6 +375,13 @@ VistaPartida Game::vista() const {
 
     v.edadCombo = { comboEdad1_, comboEdad2_ };
     v.duracionCombo = ticksCombo_;
+
+    v.ticksPartida = relojPartida_;
+    v.muerteSubita = relojPartida_ >= ticksMuerteSubita_;
+
+    if (estado_ == Estado::Playing) {
+        v.segundosSoltar = { segundosParaSoltar(sinSoltar1_), segundosParaSoltar(sinSoltar2_) };
+    }
     return v;
 }
 

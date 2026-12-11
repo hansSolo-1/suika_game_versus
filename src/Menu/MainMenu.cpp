@@ -1,4 +1,5 @@
 #include "Menu/MainMenu.hpp"
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -14,7 +15,7 @@ namespace {
     // Botones: ancho, alto, separacion y donde empieza el primero (debajo del titulo del fondo)
     constexpr float anchoBoton = 380.f;
     constexpr float altoBoton = 68.f;
-    constexpr float pasoBoton = 84.f;
+    constexpr float pasoBoton = 78.f;      // 5 botones en la pantalla principal: tienen que entrar hasta abajo
     constexpr float inicioBotones = 300.f;
     constexpr float sombraBoton = 8.f;     // borde inferior oscuro que da la sensacion de relieve
 
@@ -73,7 +74,7 @@ namespace {
 }
 
 
-MainMenu::MainMenu()
+MainMenu::MainMenu(int minutosMuerteSubita)
     :window_(VideoMode({ static_cast<unsigned int>(anchoMenu), static_cast<unsigned int>(altoMenu) }), "Suika Versus") {
 
     // Segoe UI Bold: letra clara y gruesa como la de los botones de referencia.
@@ -105,6 +106,8 @@ MainMenu::MainMenu()
     // Vista fija de 1280x720: si se cambia el tamano de la ventana todo se escala igual
     window_.setView(View(FloatRect({ 0.f, 0.f }, { anchoMenu, altoMenu })));
     window_.setFramerateLimit(60);
+
+    minutosMuerteSubita_ = std::clamp(minutosMuerteSubita, minutosMinimo, minutosMaximo);
 }
 
 void MainMenu::drawBackground() {
@@ -119,7 +122,7 @@ void MainMenu::drawBackground() {
 }
 
 // Un boton con forma de pastilla. El activo es amarillo, los demas grises.
-void MainMenu::drawButton(const std::string& texto, FloatRect caja, bool activo) {
+void MainMenu::drawButton(const std::string& texto, FloatRect caja, bool activo, unsigned int tamano) {
     Color sombra = activo ? Color(222, 150, 10) : Color(168, 168, 172);
     Color base = activo ? Color(255, 190, 28) : Color(212, 212, 216);
     Color luz = activo ? Color(255, 212, 66) : Color(232, 232, 235);
@@ -152,7 +155,7 @@ void MainMenu::drawButton(const std::string& texto, FloatRect caja, bool activo)
     window_.draw(destello);
 
     if (fontLoaded_) {
-        Text etiqueta(font_, utf8(texto), 30);
+        Text etiqueta(font_, utf8(texto), tamano);
         etiqueta.setFillColor(Color::White);
         etiqueta.setOutlineColor(contornoTexto);
         etiqueta.setOutlineThickness(2.5f);
@@ -166,6 +169,9 @@ void MainMenu::drawButton(const std::string& texto, FloatRect caja, bool activo)
 
 void MainMenu::drawButtons(const std::vector<std::string>& opciones, int seleccion) {
     for (int i = 0; i < static_cast<int>(opciones.size()); i++) {
+        if (opciones[i].empty()) {
+            continue;       // boton que se dibuja aparte
+        }
         drawButton(opciones[i], buttonRect(i), i == seleccion);
     }
 }
@@ -204,7 +210,11 @@ void MainMenu::drawTecla(const std::string& letra, const std::string& etiqueta, 
 
 void MainMenu::draw() {
     drawBackground();
-    drawButtons({ "Jugador vs Jugador", "Jugador vs CPU", "C\xC3\xB3" "mo jugar", "Salir" }, selected_);
+    drawButtons({ "Jugador vs Jugador", "Jugador vs CPU", "C\xC3\xB3" "mo jugar", "", "Salir" }, selected_);
+
+    // Boton de los minutos hasta la muerte subita (letra mas chica para que entre el texto)
+    string minutos = "< Muerte s\xC3\xBA" "bita: " + to_string(minutosMuerteSubita_) + " min >";
+    drawButton(minutos, buttonRect(botonMinutos), selected_ == botonMinutos, 24);
     window_.display();
 }
 
@@ -272,7 +282,10 @@ void MainMenu::drawDifficulty() {
 }
 
 int MainMenu::numButtons() const {
-    return screen_ == 1 ? 3 : 4;
+    if (screen_ == 1) {
+        return 3;
+    }
+    return screen_ == 0 ? 5 : 4;
 }
 
 // En "como jugar" no hay "Atras" en la primera pagina ni "Siguiente" en la ultima
@@ -342,6 +355,13 @@ void MainMenu::mover(int paso) {
 
     int& actual = seleccion();
     actual = (actual + paso + numButtons()) % numButtons();
+}
+
+// Sube o baja los minutos hasta la muerte subita (de minutosMinimo a minutosMaximo, da la vuelta)
+void MainMenu::cambiarMinutos(int paso) {
+    int cantidad = minutosMaximo - minutosMinimo + 1;
+    minutosMuerteSubita_ = minutosMinimo + (minutosMuerteSubita_ - minutosMinimo + paso + cantidad) % cantidad;
+    sonarPop();
 }
 
 void MainMenu::sonarPop() {
@@ -419,6 +439,9 @@ void MainMenu::activar(int opcion) {
         pagina_ = 0;
         guiaHover_ = -1;
     }
+    else if (opcion == botonMinutos) {
+        cambiarMinutos(1);
+    }
     else {
         cerrarCon(3);
     }
@@ -469,7 +492,15 @@ int MainMenu::run() {
                         if (screen_ != 1) {
                             seleccion() = boton;
                         }
-                        activar(boton);
+
+                        // Minutos de muerte subita: mitad izquierda del boton baja, mitad derecha sube
+                        if (screen_ == 0 && boton == botonMinutos) {
+                            Vector2f punto = window_.mapPixelToCoords(clic->position);
+                            cambiarMinutos(punto.x < anchoMenu / 2.f ? -1 : 1);
+                        }
+                        else {
+                            activar(boton);
+                        }
                     }
                 }
             }
@@ -498,6 +529,15 @@ int MainMenu::run() {
                 }
                 else if (codigo == Keyboard::Key::Enter || codigo == Keyboard::Key::Space) {
                     activar(seleccion());
+                }
+                // Minutos de muerte subita: izquierda/derecha (o A/D) con ese boton marcado
+                else if (screen_ == 0 && selected_ == botonMinutos &&
+                         (codigo == Keyboard::Key::Left || codigo == Keyboard::Key::A)) {
+                    cambiarMinutos(-1);
+                }
+                else if (screen_ == 0 && selected_ == botonMinutos &&
+                         (codigo == Keyboard::Key::Right || codigo == Keyboard::Key::D)) {
+                    cambiarMinutos(1);
                 }
                 else if (codigo == Keyboard::Key::Escape && screen_ != 0) {
                     volver();
