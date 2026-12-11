@@ -19,7 +19,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 
-set(SFML_BUILD_AUDIO         OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_AUDIO         ON  CACHE BOOL "" FORCE)
 set(SFML_BUILD_NETWORK       OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS        OFF CACHE BOOL "" FORCE)
 set(SFML_USE_STATIC_STD_LIBS ON  CACHE BOOL "" FORCE)
@@ -40,6 +40,7 @@ set(PHYSICS_REAL
 set(GAME_SRC
     src/game/Board.cpp
     src/game/Game.cpp
+    src/Menu/MainMenu.cpp
     src/input/KeyboardController.cpp
     # src/render/BoardRenderer.cpp
     src/ai/RandomAIController.cpp
@@ -65,7 +66,7 @@ set(DEBUG_SRC
 
 add_executable(suika src/main.cpp ${DEBUG_SRC} ${GAME_SRC} ${PHYSICS_REAL})
 common_setup(suika)
-target_link_libraries(suika PRIVATE SFML::Graphics)
+target_link_libraries(suika PRIVATE SFML::Graphics SFML::Audio)
 
 add_executable(physics_sandbox tests/physics_sandbox.cpp tests/PhysicsChecks.cpp ${PHYSICS_REAL} ${DEBUG_SRC})
 common_setup(physics_sandbox)
